@@ -7,7 +7,7 @@ import { useState } from "react";
 import { discountPercent, formatINR, type Product } from "@/lib/data";
 import { useCart } from "./CartContext";
 import WishlistHeart from "./WishlistHeart";
-import { CheckIcon } from "./Icons";
+import { CartIcon, CheckIcon } from "./Icons";
 
 type Props = {
   product: Product;
@@ -74,8 +74,8 @@ export default function ProductCard({
           </Link>
         </h3>
 
-        {/* Price on its own line, then the two buttons: side by side on a wide card,
-            stacked full width on a narrow (mobile) card. */}
+        {/* Price on its own line, then the two buttons in one row. On a narrow (mobile) card
+            Add to Cart shrinks to a cart icon so Buy Now has room for its text. */}
         <div className="mt-auto flex flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-tight">
             <span className="whitespace-nowrap text-base font-bold tabular-nums">
@@ -88,22 +88,25 @@ export default function ProductCard({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 @[15rem]:grid-cols-2 @[15rem]:gap-2">
             <button
               type="button"
               onClick={handleAdd}
               aria-label={`Add ${product.name} to cart`}
-              className={`${btn} ${
+              className={`${btn} w-11 @[15rem]:w-auto ${
                 added ? "bg-forest text-white" : "bg-white text-forest hover:bg-forest hover:text-white"
               }`}
             >
               {added ? (
                 <>
-                  <CheckIcon className="size-4" strokeWidth={2.4} />
-                  Added
+                  <CheckIcon className="size-5 @[15rem]:size-4" strokeWidth={2.4} />
+                  <span className="hidden @[15rem]:inline">Added</span>
                 </>
               ) : (
-                "Add to Cart"
+                <>
+                  <CartIcon className="size-5 @[15rem]:hidden" />
+                  <span className="hidden @[15rem]:inline">Add to Cart</span>
+                </>
               )}
             </button>
             <button
