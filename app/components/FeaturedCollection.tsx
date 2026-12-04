@@ -12,7 +12,7 @@ export default function FeaturedCollection() {
           </h2>
           <Link
             href="/shop"
-            className="flex min-h-11 items-center gap-2 text-sm font-semibold hover:text-leather sm:text-base"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md border-2 border-forest bg-white px-5 text-sm font-semibold text-forest transition-colors hover:bg-forest hover:text-white sm:text-base"
           >
             View All Products
           </Link>

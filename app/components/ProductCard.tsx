@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { discountPercent, formatINR, type Product } from "@/lib/data";
 import { useCart } from "./CartContext";
@@ -18,7 +19,8 @@ export default function ProductCard({
   product,
   sizes = "(max-width: 1023px) 50vw, 25vw",
 }: Props) {
-  const { add } = useCart();
+  const { add, items } = useCart();
+  const router = useRouter();
   const [added, setAdded] = useState(false);
   const off = discountPercent(product.price, product.mrp);
   const href = `/shop/${product.slug}`;
@@ -28,6 +30,15 @@ export default function ProductCard({
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
   };
+
+  // Buy Now: make sure it's in the cart (without adding a second one), then go to checkout.
+  const handleBuy = () => {
+    if (!items[product.slug]) add(product.slug);
+    router.push("/checkout");
+  };
+
+  const btn =
+    "relative z-10 inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border-2 border-forest px-2 text-sm font-semibold transition-colors";
 
   return (
     <article className="@container group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -63,8 +74,9 @@ export default function ProductCard({
           </Link>
         </h3>
 
-        {/* Wide card: price and button side by side. Narrow card: button below, full width. */}
-        <div className="mt-auto flex flex-col gap-2 @[16.5rem]:flex-row @[16.5rem]:items-center @[16.5rem]:justify-between">
+        {/* Price on its own line, then the two buttons: side by side on a wide card,
+            stacked full width on a narrow (mobile) card. */}
+        <div className="mt-auto flex flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-tight">
             <span className="whitespace-nowrap text-base font-bold tabular-nums">
               {formatINR(product.price)}
@@ -76,23 +88,33 @@ export default function ProductCard({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleAdd}
-            aria-label={`Add ${product.name} to cart`}
-            className={`relative z-10 inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border-2 border-forest px-4 text-sm font-semibold transition-colors @[16.5rem]:w-auto ${
-              added ? "bg-forest text-white" : "bg-white text-forest hover:bg-forest hover:text-white"
-            }`}
-          >
-            {added ? (
-              <>
-                <CheckIcon className="size-4" strokeWidth={2.4} />
-                Added
-              </>
-            ) : (
-              "Add to Cart"
-            )}
-          </button>
+          <div className="grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
+            <button
+              type="button"
+              onClick={handleAdd}
+              aria-label={`Add ${product.name} to cart`}
+              className={`${btn} ${
+                added ? "bg-forest text-white" : "bg-white text-forest hover:bg-forest hover:text-white"
+              }`}
+            >
+              {added ? (
+                <>
+                  <CheckIcon className="size-4" strokeWidth={2.4} />
+                  Added
+                </>
+              ) : (
+                "Add to Cart"
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleBuy}
+              aria-label={`Buy ${product.name} now`}
+              className={`${btn} bg-forest text-white hover:border-forest-dark hover:bg-forest-dark`}
+            >
+              Buy Now
+            </button>
+          </div>
           <span className="sr-only" aria-live="polite">
             {added ? `${product.name} added to cart` : ""}
           </span>

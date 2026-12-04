@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { testimonials } from "@/lib/data";
-import { ChevronLeftIcon, ChevronRightIcon, StarIcon } from "./Icons";
+import { StarIcon } from "./Icons";
 
 const AUTOPLAY_MS = 5000;
 /** After someone touches or scrolls the carousel, wait this long before moving again. */
@@ -85,9 +85,6 @@ export default function Testimonials() {
     return () => clearInterval(id);
   }, [paused, pages]);
 
-  const arrow =
-    "hidden size-11 shrink-0 place-items-center rounded-full border border-line bg-white text-ink shadow-sm transition-opacity hover:bg-sand disabled:opacity-30 sm:grid";
-
   return (
     <section aria-labelledby="testimonials-title" className="section-y pb-6!">
       <div className="container-site">
@@ -96,34 +93,19 @@ export default function Testimonials() {
         </h2>
 
         <div
-          className="mt-5 flex items-center gap-3"
+          className="mt-5"
           onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
           onPointerLeave={(e) => e.pointerType === "mouse" && setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setFocused(false)}
         >
-          {pages > 1 && (
-            <button
-              type="button"
-              className={arrow}
-              onClick={() => {
-                hold();
-                goTo(page - 1);
-              }}
-              disabled={page <= 0}
-              aria-label="Previous reviews"
-            >
-              <ChevronLeftIcon className="size-5" />
-            </button>
-          )}
-
           <ul
             ref={track}
             onScroll={measure}
             onTouchStart={hold}
             onWheel={hold}
             aria-label="Customer reviews"
-            className="no-scrollbar flex flex-1 snap-x snap-mandatory gap-4 overflow-x-auto"
+            className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto"
           >
             {testimonials.map((t, i) => (
               <li
@@ -151,21 +133,6 @@ export default function Testimonials() {
               </li>
             ))}
           </ul>
-
-          {pages > 1 && (
-            <button
-              type="button"
-              className={arrow}
-              onClick={() => {
-                hold();
-                goTo(page + 1);
-              }}
-              disabled={page >= pages - 1}
-              aria-label="Next reviews"
-            >
-              <ChevronRightIcon className="size-5" />
-            </button>
-          )}
         </div>
 
         {/* Dots: one per position; tap to jump */}

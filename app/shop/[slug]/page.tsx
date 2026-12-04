@@ -98,19 +98,22 @@ export default async function ProductPage({ params }: PageProps<"/shop/[slug]">)
               )}
             </div>
 
-            <p className="mt-5 text-ink">{product.description}</p>
-
-            <ul className="mt-5 space-y-2">
-              {product.highlights.map((h) => (
-                <li key={h} className="flex items-start gap-2.5">
-                  <CheckIcon className="mt-1 size-5 shrink-0 text-forest" strokeWidth={2} />
-                  <span>{h}</span>
-                </li>
-              ))}
-            </ul>
-
             <div className="mt-7 border-t border-line pt-6">
               <ProductActions product={product} />
+            </div>
+
+            {/* Description and highlights below the buttons, so the buttons show without scrolling */}
+            <div className="mt-7 border-t border-line pt-6">
+              <p className="text-ink">{product.description}</p>
+
+              <ul className="mt-5 space-y-2">
+                {product.highlights.map((h) => (
+                  <li key={h} className="flex items-start gap-2.5">
+                    <CheckIcon className="mt-1 size-5 shrink-0 text-forest" strokeWidth={2} />
+                    <span>{h}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <ul className="mt-7 grid grid-cols-3 gap-3 rounded-xl border border-line bg-white p-4">

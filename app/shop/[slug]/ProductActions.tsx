@@ -16,6 +16,8 @@ export default function ProductActions({ product }: { product: Product }) {
   const [added, setAdded] = useState(false);
   const [showBar, setShowBar] = useState(false);
   const inlineRef = useRef<HTMLDivElement>(null);
+  const total = product.price * qty;
+  const savings = Math.max(0, product.mrp - product.price) * qty;
 
   const handleAdd = () => {
     add(product.slug, qty);
@@ -67,7 +69,7 @@ export default function ProductActions({ product }: { product: Product }) {
   return (
     <>
       <div ref={inlineRef} className="space-y-4">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="text-sm font-semibold">Quantity</span>
           <div className="flex items-center rounded-md border border-line bg-white">
             <button
@@ -92,6 +94,20 @@ export default function ProductActions({ product }: { product: Product }) {
               <PlusIcon className="size-4" />
             </button>
           </div>
+
+          {/* Unit price stays at the top; show the running total once more than one is picked */}
+          {qty > 1 && (
+            <p className="ml-auto text-right leading-tight" aria-live="polite">
+              <span className="block text-sm text-muted">
+                Total <span className="font-bold text-ink text-base tabular-nums">{formatINR(total)}</span>
+              </span>
+              {savings > 0 && (
+                <span className="text-xs font-semibold text-forest tabular-nums">
+                  You save {formatINR(savings)}
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -126,7 +142,10 @@ export default function ProductActions({ product }: { product: Product }) {
         <div className="container-site py-2.5">
           <p className="mb-2 flex items-baseline justify-between gap-3 text-sm">
             <span className="truncate text-muted">{product.name}</span>
-            <span className="shrink-0 font-bold tabular-nums">{formatINR(product.price)}</span>
+            <span className="shrink-0 font-bold tabular-nums">
+              {qty > 1 && <span className="font-normal text-muted">Total ({qty}) </span>}
+              {formatINR(qty > 1 ? total : product.price)}
+            </span>
           </p>
           <div className="flex gap-2">
             <button

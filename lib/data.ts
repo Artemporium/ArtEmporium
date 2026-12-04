@@ -245,6 +245,39 @@ export const testimonials = [
     quote:
       "The leather diary is amazing. Great finish, sturdy, and worth the price.",
   },
+  // Placeholders added for the slider layout. Replace with real reviews too.
+  {
+    name: "Priya Sharma",
+    rating: 5,
+    quote:
+      "Bought the messenger bag for work. The stitching is neat and it gets better with every use.",
+  },
+  {
+    name: "Vikram Singh",
+    rating: 4,
+    quote: "Solid sling bag, fits my phone, wallet and keys easily. Delivery was quick too.",
+  },
+  {
+    name: "Neha Joshi",
+    rating: 5,
+    quote:
+      "Gifted the diary to my father and he loved it. The leather smells and feels genuine.",
+  },
+  {
+    name: "Arjun Rathore",
+    rating: 5,
+    quote: "You can tell it is handmade. Proper finishing on the edges and strong brass buckles.",
+  },
+  {
+    name: "Meera Iyer",
+    rating: 4,
+    quote: "The tote is roomy and the colour is exactly like the photos. Very happy with it.",
+  },
+  {
+    name: "Kabir Malhotra",
+    rating: 5,
+    quote: "Second order from Art Emporium. Great quality for the price and well packed.",
+  },
 ];
 
 export const instagramImages = [
