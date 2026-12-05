@@ -11,11 +11,11 @@ async function NavWithBadges() {
 export default function AdminPanelLayout({ children }: LayoutProps<"/admin">) {
   return (
     <ToastProvider>
-      <div className="min-h-dvh bg-cream text-ink lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] print:block print:bg-white">
+      <div className="min-h-dvh bg-cream text-ink lg:grid lg:grid-cols-[auto_minmax(0,1fr)] print:block print:bg-white">
         <Suspense
           fallback={
             <>
-              <div aria-hidden="true" className="sticky top-0 hidden h-dvh bg-forest-dark lg:block print:hidden" />
+              <div aria-hidden="true" className="sticky top-0 hidden h-dvh w-64 bg-forest-dark lg:block print:hidden" />
               <div aria-hidden="true" className="sticky top-0 z-40 h-16 bg-forest-dark lg:hidden print:hidden" />
             </>
           }

@@ -47,12 +47,14 @@ export default function CheckoutView() {
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
   const [serverError, setServerError] = useState("");
   const [placed, setPlaced] = useState<Placed | null>(null);
-  const [loggedIn, setLoggedIn] = useState(false);
+  // null while checking; only logged-in customers can order.
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
 
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [couponError, setCouponError] = useState("");
   const [couponBusy, setCouponBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<{ for: number; coupons: Coupon[] }>({ for: 0, coupons: [] });
 
   const lines = cartLines(items, getProduct);
   const totals = cartTotals(lines, delivery, coupon);
@@ -64,7 +66,11 @@ export default function CheckoutView() {
     fetch("/api/account/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((me) => {
-        if (!live || !me?.customer) return;
+        if (!live) return;
+        if (!me?.customer) {
+          setLoggedIn(false);
+          return;
+        }
         setLoggedIn(true);
         const c = me.customer;
         const a = c.address ?? {};
@@ -79,7 +85,7 @@ export default function CheckoutView() {
           pincode: f.pincode || a.pincode || "",
         }));
       })
-      .catch(() => {});
+      .catch(() => live && setLoggedIn(false));
     return () => {
       live = false;
     };
@@ -93,13 +99,30 @@ export default function CheckoutView() {
     setCheckedFor(subtotal);
   }
 
+  // Coupons the shop chose to show at checkout that this cart total qualifies for.
+  useEffect(() => {
+    if (!subtotal) return;
+    let live = true;
+    fetch(`/api/coupons?subtotal=${subtotal}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live) setSuggestions({ for: subtotal, coupons: Array.isArray(d?.coupons) ? d.coupons : [] });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [subtotal]);
+  // Only show suggestions worked out for the current cart total.
+  const suggested = suggestions.for === subtotal ? suggestions.coupons : [];
+
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFields((f) => ({ ...f, [k]: e.target.value }));
     if (errors[k]) setErrors((er) => ({ ...er, [k]: undefined }));
   };
 
-  const applyCoupon = async () => {
-    const code = couponInput.trim().toUpperCase();
+  const applyCoupon = async (picked?: string) => {
+    const code = (picked ?? couponInput).trim().toUpperCase();
     if (!code) return;
     setCouponBusy(true);
     setCouponError("");
@@ -140,6 +163,8 @@ export default function CheckoutView() {
       });
       const data = await res.json();
       if (!res.ok) {
+        // Logged out in another tab, or the account was blocked.
+        if (res.status === 401) setLoggedIn(false);
         setServerError(data.error ?? "");
         throw new Error(data.error);
       }
@@ -147,7 +172,7 @@ export default function CheckoutView() {
         orderNumber: data.orderNumber,
         total: data.total,
         phone: normalisePhone(fields.phone) ?? fields.phone,
-        account: loggedIn,
+        account: true,
       });
       clear();
       window.scrollTo({ top: 0 });
@@ -238,17 +263,34 @@ export default function CheckoutView() {
             Shop Now
           </Link>
         </div>
+      ) : loggedIn === null ? (
+        <div className="mt-8 h-40 animate-pulse rounded-xl bg-sand" aria-label="Loading" />
+      ) : !loggedIn ? (
+        <div className="mx-auto mt-8 max-w-xl rounded-xl border border-line bg-white px-6 py-10 text-center sm:px-10">
+          <h2 className="font-serif text-xl font-semibold">Log in to place your order</h2>
+          <p className="mx-auto mt-2 text-muted">
+            Orders can only be placed from a customer account. Log in, or create a free account in a minute.
+            Your cart will be waiting here.
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/account?next=/checkout"
+              className="inline-flex min-h-12 items-center justify-center rounded-md bg-forest px-6 font-semibold text-white hover:bg-forest-dark"
+            >
+              Log In or Create Account
+            </Link>
+            <Link
+              href="/cart"
+              className="inline-flex min-h-12 items-center justify-center rounded-md border-2 border-forest px-6 font-semibold text-forest hover:bg-forest hover:text-white"
+            >
+              Back to Cart
+            </Link>
+          </div>
+        </div>
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:mt-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
           <form onSubmit={onSubmit} noValidate className="rounded-xl border border-line bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-serif text-xl font-semibold">Delivery Details</h2>
-              {!loggedIn && (
-                <Link href="/account?next=/checkout" className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-2">
-                  Log in for faster checkout
-                </Link>
-              )}
-            </div>
+            <h2 className="font-serif text-xl font-semibold">Delivery Details</h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">{field("name", "Full name", { autoComplete: "name" })}</div>
               {field("phone", "Mobile number", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "10-digit number" })}
@@ -374,7 +416,7 @@ export default function CheckoutView() {
                   />
                   <button
                     type="button"
-                    onClick={applyCoupon}
+                    onClick={() => applyCoupon()}
                     disabled={couponBusy || !couponInput.trim()}
                     className="min-h-12 shrink-0 rounded-md border-2 border-forest px-5 font-semibold text-forest hover:bg-forest hover:text-white disabled:opacity-50"
                   >
@@ -386,6 +428,33 @@ export default function CheckoutView() {
                 <p id="co-coupon-err" className="mt-1 text-sm text-red-700">
                   {couponError}
                 </p>
+              )}
+              {!coupon && suggested.length > 0 && (
+                <div className="mt-4">
+                  <p className="text-sm font-semibold">Available for this order</p>
+                  <ul className="mt-2 space-y-2">
+                    {suggested.map((s) => (
+                      <li
+                        key={s.code}
+                        className="flex items-center justify-between gap-3 rounded-md border border-dashed border-forest/50 bg-[#f6faf4] px-3 py-2"
+                      >
+                        <span className="min-w-0 text-sm">
+                          <strong className="font-mono text-forest">{s.code}</strong>
+                          <span className="ml-2 font-semibold tabular-nums">Save {formatINR(s.discount)}</span>
+                          {s.description && <span className="block text-xs text-muted">{s.description}</span>}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => applyCoupon(s.code)}
+                          disabled={couponBusy}
+                          className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-forest underline underline-offset-2 hover:bg-forest/10 disabled:opacity-50"
+                        >
+                          Apply
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
 

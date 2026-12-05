@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type SVGProps } from "react";
+import { useEffect, useState, useSyncExternalStore, type SVGProps } from "react";
 import { HideIcon, MailIcon, StarIcon } from "@/app/components/Icons";
 import { adminLogout } from "../_actions/content";
 
@@ -78,6 +78,25 @@ const icons = {
       <path d="M4 6h16M4 12h16M4 18h16" />
     </Svg>
   ),
+  shop: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 9 5.5 4h13L20 9" />
+      <path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11V9Z" />
+      <path d="M5.5 13.5V20h13v-6.5M10 20v-4h4v4" />
+    </Svg>
+  ),
+  logout: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M12 3v8" />
+      <path d="M6.6 6.6a7.5 7.5 0 1 0 10.8 0" />
+    </Svg>
+  ),
+  sidebar: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </Svg>
+  ),
   close: (p: IconProps) => (
     <Svg {...p}>
       <path d="M6 6l12 12M18 6 6 18" />
@@ -101,9 +120,35 @@ const NAV: { href: string; label: string; icon: keyof typeof icons; badge?: keyo
   { href: "/admin/settings", label: "Settings", icon: "settings" },
 ];
 
+// Laptop sidebar collapsed to icons; remembered in this browser.
+const COLLAPSE_KEY = "admin-sidebar-collapsed";
+const collapseListeners = new Set<() => void>();
+const subscribeCollapse = (fn: () => void) => {
+  collapseListeners.add(fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    collapseListeners.delete(fn);
+    window.removeEventListener("storage", fn);
+  };
+};
+const readCollapse = () => {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const writeCollapse = (v: boolean) => {
+  try {
+    localStorage.setItem(COLLAPSE_KEY, v ? "1" : "0");
+  } catch {}
+  collapseListeners.forEach((fn) => fn());
+};
+
 export default function AdminNav({ badges }: { badges: Badges }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeCollapse, readCollapse, () => false);
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));
   const current = NAV.find((n) => isActive(n.href));
 
@@ -117,7 +162,7 @@ export default function AdminNav({ badges }: { badges: Badges }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const links = (
+  const links = (mini: boolean) => (
     <ul className="space-y-0.5">
       {NAV.map((n) => {
         const Icon = icons[n.icon];
@@ -127,15 +172,23 @@ export default function AdminNav({ badges }: { badges: Badges }) {
             <Link
               href={n.href}
               aria-current={isActive(n.href) ? "page" : undefined}
-              className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[0.95rem] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white aria-[current=page]:bg-white/15 aria-[current=page]:text-white"
+              title={mini ? (count > 0 ? `${n.label} (${count})` : n.label) : undefined}
+              className={`relative flex min-h-11 items-center gap-3 rounded-lg text-[0.95rem] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white aria-[current=page]:bg-white/15 aria-[current=page]:text-white ${
+                mini ? "justify-center px-0" : "px-3"
+              }`}
             >
               <Icon className="size-5 shrink-0" />
-              <span className="flex-1 truncate">{n.label}</span>
-              {count > 0 && (
-                <span className="grid min-w-6 place-items-center rounded-full bg-gold px-1.5 text-xs font-bold leading-6 text-forest-dark tabular-nums">
-                  {count > 99 ? "99+" : count}
-                </span>
-              )}
+              <span className={mini ? "sr-only" : "flex-1 truncate"}>{n.label}</span>
+              {count > 0 &&
+                (mini ? (
+                  <span className="absolute right-2 top-2 size-2.5 rounded-full bg-gold">
+                    <span className="sr-only">{count} new</span>
+                  </span>
+                ) : (
+                  <span className="grid min-w-6 place-items-center rounded-full bg-gold px-1.5 text-xs font-bold leading-6 text-forest-dark tabular-nums">
+                    {count > 99 ? "99+" : count}
+                  </span>
+                ))}
             </Link>
           </li>
         );
@@ -143,31 +196,29 @@ export default function AdminNav({ badges }: { badges: Badges }) {
     </ul>
   );
 
-  const footer = (
+  const footerItem = (mini: boolean) =>
+    `flex min-h-11 w-full items-center gap-3 rounded-lg text-left text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white ${
+      mini ? "justify-center px-0" : "px-3"
+    }`;
+  const footer = (mini: boolean) => (
     <div className="space-y-1 border-t border-white/15 pt-3">
-      <a
-        href="/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white"
-      >
-        View Shop
+      <a href="/" target="_blank" rel="noopener noreferrer" title={mini ? "View Shop" : undefined} className={footerItem(mini)}>
+        <icons.shop className="size-5 shrink-0" />
+        <span className={mini ? "sr-only" : ""}>View Shop</span>
       </a>
       <form action={adminLogout}>
-        <button
-          type="submit"
-          className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white"
-        >
-          Log Out
+        <button type="submit" title={mini ? "Log Out" : undefined} className={footerItem(mini)}>
+          <icons.logout className="size-5 shrink-0" />
+          <span className={mini ? "sr-only" : ""}>Log Out</span>
         </button>
       </form>
     </div>
   );
 
-  const brand = (
-    <Link href="/admin" className="flex items-center gap-2 text-white">
-      <HideIcon className="h-9 w-auto text-gold" strokeWidth={1.3} />
-      <span className="leading-tight">
+  const brand = (mini = false) => (
+    <Link href="/admin" title={mini ? "Art Emporium Admin" : undefined} className="flex items-center gap-2 text-white">
+      <HideIcon className="h-9 w-auto shrink-0 text-gold" strokeWidth={1.3} />
+      <span className={mini ? "sr-only" : "leading-tight"}>
         <span className="block font-serif text-lg font-semibold">Art Emporium</span>
         <span className="block text-[0.65rem] tracking-[0.25em] text-white/70">ADMIN</span>
       </span>
@@ -177,17 +228,33 @@ export default function AdminNav({ badges }: { badges: Badges }) {
   return (
     <>
       {/* Laptop and up: fixed sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-forest-dark p-4 lg:flex print:hidden">
-        <div className="px-2 pt-1">{brand}</div>
+      <aside
+        className={`thin-scrollbar sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto overflow-x-hidden bg-forest-dark py-4 transition-[width] duration-200 lg:flex print:hidden ${
+          collapsed ? "w-[4.75rem] px-3" : "w-64 px-4"
+        }`}
+      >
+        <div className={`flex items-center gap-2 pt-1 ${collapsed ? "flex-col" : "justify-between pl-2"}`}>
+          {brand(collapsed)}
+          <button
+            type="button"
+            onClick={() => writeCollapse(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white"
+          >
+            <icons.sidebar className="size-5" />
+          </button>
+        </div>
         <nav aria-label="Admin" className="flex-1">
-          {links}
+          {links(collapsed)}
         </nav>
-        {footer}
+        {footer(collapsed)}
       </aside>
 
       {/* Phones and tablets: top bar with a menu drawer */}
       <div className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-forest-dark px-3 text-white lg:hidden print:hidden">
-        {brand}
+        {brand()}
         <div className="flex items-center gap-2">
           <span className="truncate text-sm text-white/80">{current?.label}</span>
           <button
@@ -209,9 +276,9 @@ export default function AdminNav({ badges }: { badges: Badges }) {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Admin menu">
           <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/40" />
-          <div id="admin-drawer" className="absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col gap-5 overflow-y-auto bg-forest-dark p-4">
+          <div id="admin-drawer" className="thin-scrollbar absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col gap-5 overflow-y-auto bg-forest-dark p-4">
             <div className="flex items-center justify-between">
-              {brand}
+              {brand()}
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -222,9 +289,9 @@ export default function AdminNav({ badges }: { badges: Badges }) {
               </button>
             </div>
             <nav aria-label="Admin" className="flex-1">
-              {links}
+              {links(false)}
             </nav>
-            {footer}
+            {footer(false)}
           </div>
         </div>
       )}

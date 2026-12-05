@@ -63,7 +63,7 @@ export default function CustomersList({ customers }: { customers: AdminCustomer[
 
       {list.length === 0 ? (
         <EmptyState title={customers.length ? "No customers match." : "No customer accounts yet."}>
-          Customers can create an account from My Account on the shop. Guests can also order without one.
+          Customers create an account from My Account on the shop. An account is needed to place an order or write a review.
         </EmptyState>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">

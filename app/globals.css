@@ -61,6 +61,12 @@
   }
 }
 
+/* Slim scrollbar for dark panels such as the admin sidebar. */
+@utility thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;

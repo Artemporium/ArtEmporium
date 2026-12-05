@@ -20,6 +20,7 @@ type Draft = {
   expiresAt: string;
   usageLimit: string;
   isActive: boolean;
+  showAtCheckout: boolean;
 };
 
 const blank: Draft = {
@@ -33,6 +34,7 @@ const blank: Draft = {
   expiresAt: "",
   usageLimit: "",
   isActive: true,
+  showAtCheckout: false,
 };
 
 /** ISO time to the value a datetime-local input wants (India time). */
@@ -74,6 +76,7 @@ export default function CouponsManager({ coupons, store }: { coupons: Coupon[]; 
             expiresAt: toLocal(c.expiresAt),
             usageLimit: c.usageLimit ? String(c.usageLimit) : "",
             isActive: c.isActive,
+            showAtCheckout: c.showAtCheckout,
           }
         : blank,
     );
@@ -106,6 +109,7 @@ export default function CouponsManager({ coupons, store }: { coupons: Coupon[]; 
       expiresAt: fromLocal(d.expiresAt),
       usageLimit: opt(d.usageLimit),
       isActive: d.isActive,
+      showAtCheckout: d.showAtCheckout,
     };
     start(async () => {
       if (await run(() => saveCoupon(input), d.id ? "Coupon saved" : "Coupon added")) setD(null);
@@ -159,6 +163,14 @@ export default function CouponsManager({ coupons, store }: { coupons: Coupon[]; 
               <div className="flex items-end">
                 <Toggle checked={d.isActive} onChange={(isActive) => setD({ ...d, isActive })} label="Coupon is on" />
               </div>
+              <div className="sm:col-span-2">
+                <Toggle
+                  checked={d.showAtCheckout}
+                  onChange={(showAtCheckout) => setD({ ...d, showAtCheckout })}
+                  label="Show at checkout"
+                  description="Suggest this code on the checkout page once the cart reaches the minimum order. Leave off for private codes you share yourself."
+                />
+              </div>
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" onClick={onSave} disabled={pending} className={btn.primary}>
@@ -188,6 +200,7 @@ export default function CouponsManager({ coupons, store }: { coupons: Coupon[]; 
                       <p className="flex flex-wrap items-center gap-2">
                         <span className="rounded border border-dashed border-forest px-2 py-0.5 font-mono font-bold text-forest">{c.code}</span>
                         <Badge tone={st.tone}>{st.label}</Badge>
+                        {c.showAtCheckout && <Badge tone="blue">Shown at checkout</Badge>}
                       </p>
                       <p className="mt-1.5 text-sm">{describe(c)}</p>
                       <p className="text-xs text-muted">

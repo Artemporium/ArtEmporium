@@ -1,14 +1,20 @@
 import { revalidateTag } from "next/cache";
 import { isPincode, normalisePhone, parseCartKey } from "@/lib/cart";
 import { TAGS } from "@/lib/server/catalog";
-import { customerId } from "@/lib/server/session";
+import { activeCustomer } from "@/lib/server/customer";
 import { db } from "@/lib/server/supabase";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 // Places a Cash on Delivery order. Prices, stock, the coupon and the delivery
 // charge are all worked out again in the database (place_order in schema.sql).
+// Only a logged-in customer (not blocked) can order.
 export async function POST(request: Request) {
+  const account = await activeCustomer();
+  if (!account) {
+    return Response.json({ error: "Please log in to place your order.", login: true }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -62,17 +68,11 @@ export async function POST(request: Request) {
     return Response.json({ error: "A product in your cart is no longer available." }, { status: 409 });
   }
 
-  // Link the order to the logged-in customer, if that account still exists and is not blocked.
-  let customerIdValue = await customerId();
-  if (customerIdValue) {
-    const { data: acct } = await db().from("customers").select("is_blocked").eq("id", customerIdValue).maybeSingle();
-    if (!acct || acct.is_blocked) customerIdValue = null;
-  }
   const { data, error } = await db().rpc("place_order", {
     p_customer: details,
     p_lines: wanted.map((w) => ({ productId: ids.get(w.slug), color: w.color, qty: w.qty })),
     p_coupon: typeof coupon === "string" ? coupon.slice(0, 30) : null,
-    p_customer_id: customerIdValue,
+    p_customer_id: account.id,
   });
 
   if (error) {
@@ -86,15 +86,13 @@ export async function POST(request: Request) {
   revalidateTag(TAGS.catalog, { expire: 0 });
 
   // Remember the address for the customer's next checkout.
-  if (customerIdValue) {
-    await db()
-      .from("customers")
-      .update({
-        address: { address: details.address, city: details.city, state: details.state, pincode: details.pincode },
-        ...(details.phone ? { phone: details.phone } : {}),
-      })
-      .eq("id", customerIdValue);
-  }
+  await db()
+    .from("customers")
+    .update({
+      address: { address: details.address, city: details.city, state: details.state, pincode: details.pincode },
+      ...(details.phone ? { phone: details.phone } : {}),
+    })
+    .eq("id", account.id);
 
   return Response.json({ orderNumber: data.orderNumber, total: data.total });
 }

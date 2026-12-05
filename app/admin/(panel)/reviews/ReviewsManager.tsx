@@ -61,7 +61,11 @@ export default function ReviewsManager({ reviews }: { reviews: AdminReview[] }) 
               <p className="mt-1 whitespace-pre-line text-sm">{r.body}</p>
               <p className="mt-2 text-xs text-muted">
                 {r.name} · {formatDate(r.createdAt, true)}
-                {r.contact && <> · Contact: {r.contact}</>}
+                {r.verified ? (
+                  <> · Verified buyer{r.contact && <>, order {r.contact}</>}</>
+                ) : (
+                  r.contact && <> · Contact: {r.contact}</>
+                )}
               </p>
               <p className="text-xs text-muted">
                 On{" "}

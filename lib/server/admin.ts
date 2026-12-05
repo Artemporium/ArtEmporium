@@ -140,6 +140,8 @@ export type AdminReview = {
   body: string;
   rating: number;
   contact: string;
+  /** Written from a customer account by someone who received the product. */
+  verified: boolean;
   status: "pending" | "approved" | "rejected";
   isFeatured: boolean;
   createdAt: string;
@@ -160,6 +162,7 @@ export async function adminReviews(): Promise<AdminReview[]> {
     body: r.body,
     rating: r.rating,
     contact: r.contact,
+    verified: !!r.customer_id,
     status: r.status,
     isFeatured: r.is_featured,
     createdAt: r.created_at,

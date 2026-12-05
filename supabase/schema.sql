@@ -81,8 +81,11 @@ create table if not exists public.coupons (
   usage_limit   int  check (usage_limit is null or usage_limit > 0),
   used_count    int  not null default 0,
   is_active     boolean not null default true,
+  show_at_checkout boolean not null default false,
   created_at    timestamptz not null default now()
 );
+-- For databases made before show_at_checkout existed.
+alter table public.coupons add column if not exists show_at_checkout boolean not null default false;
 
 -- ---------- orders ----------
 -- items: [{ "productId", "slug", "name", "color", "colorName", "image", "qty", "price", "mrp" }]
@@ -124,11 +127,17 @@ create table if not exists public.reviews (
   body         text not null,
   rating       int  not null check (rating between 1 and 5),
   contact      text not null default '',   -- phone or order id, never shown publicly
+  customer_id  uuid references public.customers(id) on delete set null,
   status       text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   is_featured  boolean not null default false,  -- shown in the homepage testimonials
   created_at   timestamptz not null default now()
 );
 create index if not exists reviews_product_idx on public.reviews(product_id, status);
+-- For databases made before reviews needed an account.
+alter table public.reviews add column if not exists customer_id uuid references public.customers(id) on delete set null;
+-- One review per customer per product.
+create unique index if not exists reviews_customer_product_uniq
+  on public.reviews(customer_id, product_id) where customer_id is not null;
 
 -- ---------- inquiries (contact form) ----------
 create table if not exists public.inquiries (

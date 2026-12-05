@@ -151,6 +151,8 @@ export type Coupon = {
   usageLimit: number | null;
   usedCount: number;
   isActive: boolean;
+  /** Suggested on the checkout page once the cart reaches minOrder. */
+  showAtCheckout: boolean;
 };
 
 /** What the storefront needs on every page. */

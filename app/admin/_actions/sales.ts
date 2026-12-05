@@ -71,6 +71,7 @@ export type CouponInput = {
   expiresAt: string | null;
   usageLimit: number | null;
   isActive: boolean;
+  showAtCheckout: boolean;
 };
 
 const dateOrNull = (v: string | null) => {
@@ -111,6 +112,7 @@ export async function saveCoupon(input: CouponInput): Promise<ActionResult<{ id:
       expires_at: expiresAt,
       usage_limit: usageLimit,
       is_active: !!input.isActive,
+      show_at_checkout: !!input.showAtCheckout,
     };
     const res = input.id
       ? await db().from("coupons").update(row).eq("id", input.id).select("id").single()

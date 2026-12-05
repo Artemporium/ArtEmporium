@@ -34,9 +34,43 @@ export async function POST(request: Request) {
     );
   }
 
+  return Response.json({ code: c.code, discount: discountFor(c, subtotal), description: c.description ?? "" });
+}
+
+// Coupons marked "Show at checkout" that this cart can use right now,
+// biggest saving first. A cart below a coupon's minimum order doesn't see it.
+export async function GET(request: Request) {
+  const raw = Number(new URL(request.url).searchParams.get("subtotal"));
+  const subtotal = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  if (!subtotal) return Response.json({ coupons: [] });
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await db()
+    .from("coupons")
+    .select("*")
+    .eq("is_active", true)
+    .eq("show_at_checkout", true)
+    .lte("min_order", subtotal)
+    .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
+    .or(`expires_at.is.null,expires_at.gt.${nowIso}`);
+  if (error) return Response.json({ coupons: [] });
+
+  const coupons = (data ?? [])
+    .filter((c) => c.usage_limit == null || c.used_count < c.usage_limit)
+    .map((c) => ({
+      code: c.code as string,
+      description: (c.description ?? "") as string,
+      discount: discountFor(c, subtotal),
+    }))
+    .filter((c) => c.discount > 0)
+    .sort((a, b) => b.discount - a.discount)
+    .slice(0, 5);
+
+  return Response.json({ coupons }, { headers: { "Cache-Control": "no-store" } });
+}
+
+function discountFor(c: { kind: string; value: number; max_discount: number | null }, subtotal: number) {
   let discount = c.kind === "percent" ? Math.floor((subtotal * Math.min(c.value, 100)) / 100) : c.value;
   if (c.max_discount != null) discount = Math.min(discount, c.max_discount);
-  discount = Math.min(discount, subtotal);
-
-  return Response.json({ code: c.code, discount, description: c.description ?? "" });
+  return Math.min(discount, subtotal);
 }

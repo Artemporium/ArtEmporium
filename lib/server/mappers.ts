@@ -107,6 +107,7 @@ export const toCoupon = (r: any): Coupon => ({
   usageLimit: r.usage_limit ?? null,
   usedCount: r.used_count ?? 0,
   isActive: !!r.is_active,
+  showAtCheckout: !!r.show_at_checkout,
 });
 
 export const toStore = (v: any): StoreSettings => ({ ...DEFAULT_STORE, ...(v ?? {}) });
