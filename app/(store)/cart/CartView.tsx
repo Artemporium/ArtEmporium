@@ -2,16 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { cartLines, cartTotals } from "@/lib/cart";
-import { formatINR, getCategory } from "@/lib/data";
-import Breadcrumbs from "../components/Breadcrumbs";
-import { MAX_QTY, useCart } from "../components/CartContext";
-import { CartIcon, CloseIcon, MinusIcon, PlusIcon } from "../components/Icons";
+import { cartLines, cartTotals, type CartTotals } from "@/lib/cart";
+import { formatINR } from "@/lib/data";
+import type { DeliverySettings } from "@/lib/types";
+import { useStore } from "@/app/components/StoreContext";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import { MAX_QTY, useCart } from "@/app/components/CartContext";
+import { CartIcon, CloseIcon, MinusIcon, PlusIcon } from "@/app/components/Icons";
 
 export default function CartView() {
   const { items, ready, setQty, remove } = useCart();
-  const lines = cartLines(items);
-  const totals = cartTotals(lines);
+  const { getProduct, getCategory, delivery } = useStore();
+  const lines = cartLines(items, getProduct);
+  const totals = cartTotals(lines, delivery);
+  const stockProblem = lines.some((l) => l.qty > l.available);
 
   return (
     <div className="container-site py-6 lg:py-10">
@@ -42,13 +46,13 @@ export default function CartView() {
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:mt-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-10">
           <ul className="divide-y divide-line rounded-xl border border-line bg-white">
-            {lines.map(({ product, qty, lineTotal, lineMrp }) => (
-              <li key={product.slug} className="flex gap-3 p-3 sm:gap-5 sm:p-5">
+            {lines.map(({ key, product, color, image, qty, available, lineTotal, lineMrp }) => (
+              <li key={key} className="flex gap-3 p-3 sm:gap-5 sm:p-5">
                 <Link
                   href={`/shop/${product.slug}`}
                   className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-lg bg-[#f3eee6] sm:w-32"
                 >
-                  <Image src={product.images[0]} alt={product.name} fill sizes="128px" className="object-contain" />
+                  {image && <Image src={image} alt={product.name} fill sizes="128px" className="object-contain" />}
                 </Link>
 
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -63,10 +67,18 @@ export default function CartView() {
                       >
                         {product.name}
                       </Link>
+                      {color && <p className="text-sm text-muted">Colour: {color.name}</p>}
+                      {available <= 0 ? (
+                        <p className="text-sm font-semibold text-red-700">Out of stock. Please remove it.</p>
+                      ) : (
+                        qty > available && (
+                          <p className="text-sm font-semibold text-red-700">Only {available} left. Please lower the quantity.</p>
+                        )
+                      )}
                     </div>
                     <button
                       type="button"
-                      onClick={() => remove(product.slug)}
+                      onClick={() => remove(key)}
                       aria-label={`Remove ${product.name} from cart`}
                       className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-sand hover:text-ink"
                     >
@@ -78,7 +90,7 @@ export default function CartView() {
                     <div className="flex items-center rounded-md border border-line">
                       <button
                         type="button"
-                        onClick={() => (qty <= 1 ? remove(product.slug) : setQty(product.slug, qty - 1))}
+                        onClick={() => (qty <= 1 ? remove(key) : setQty(key, qty - 1))}
                         aria-label={qty <= 1 ? `Remove ${product.name}` : "Decrease quantity"}
                         className="grid size-10 place-items-center"
                       >
@@ -87,8 +99,8 @@ export default function CartView() {
                       <span className="w-8 text-center font-semibold tabular-nums">{qty}</span>
                       <button
                         type="button"
-                        onClick={() => setQty(product.slug, qty + 1)}
-                        disabled={qty >= MAX_QTY}
+                        onClick={() => setQty(key, qty + 1)}
+                        disabled={qty >= Math.min(MAX_QTY, available)}
                         aria-label="Increase quantity"
                         className="grid size-10 place-items-center disabled:opacity-40"
                       >
@@ -107,13 +119,19 @@ export default function CartView() {
             ))}
           </ul>
 
-          <OrderSummary totals={totals}>
-            <Link
-              href="/checkout"
-              className="mt-5 flex min-h-12 w-full items-center justify-center rounded-md bg-forest font-semibold text-white hover:bg-forest-dark"
-            >
-              Proceed to Checkout
-            </Link>
+          <OrderSummary totals={totals} delivery={delivery}>
+            {stockProblem ? (
+              <p className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-800">
+                Some items are not available in the quantity you picked. Please update your cart.
+              </p>
+            ) : (
+              <Link
+                href="/checkout"
+                className="mt-5 flex min-h-12 w-full items-center justify-center rounded-md bg-forest font-semibold text-white hover:bg-forest-dark"
+              >
+                Proceed to Checkout
+              </Link>
+            )}
             <Link
               href="/shop"
               className="mt-3 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-forest hover:underline"
@@ -129,11 +147,14 @@ export default function CartView() {
 
 export function OrderSummary({
   totals,
+  delivery,
   children,
 }: {
-  totals: ReturnType<typeof cartTotals>;
+  totals: CartTotals;
+  delivery: DeliverySettings;
   children?: React.ReactNode;
 }) {
+  const freeGap = delivery.freeAbove > 0 && totals.delivery > 0 ? delivery.freeAbove - (totals.subtotal - (totals.coupon?.discount ?? 0)) : 0;
   return (
     <aside aria-label="Order summary" className="rounded-xl border border-line bg-white p-5 lg:sticky lg:top-32">
       <h2 className="font-serif text-xl font-semibold">Order Summary</h2>
@@ -148,13 +169,27 @@ export function OrderSummary({
             <dd className="tabular-nums">− {formatINR(totals.savings)}</dd>
           </div>
         )}
+        {totals.coupon && (
+          <div className="flex justify-between gap-4 text-forest">
+            <dt>Coupon ({totals.coupon.code})</dt>
+            <dd className="tabular-nums">− {formatINR(totals.coupon.discount)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted">Delivery</dt>
+          <dd className="tabular-nums">{totals.delivery > 0 ? formatINR(totals.delivery) : <span className="font-semibold text-forest">Free</span>}</dd>
+        </div>
         <div className="flex justify-between gap-4 border-t border-line pt-3 text-base font-bold">
           <dt>Total</dt>
-          <dd className="tabular-nums">{formatINR(totals.subtotal)}</dd>
+          <dd className="tabular-nums">{formatINR(totals.total)}</dd>
         </div>
       </dl>
-      {/* TODO: replace once delivery charges are decided. */}
-      <p className="mt-3 text-xs text-muted">Delivery charges, if any, will be confirmed with your order.</p>
+      {freeGap > 0 && (
+        <p className="mt-3 rounded-md bg-[#dcebd9] px-3 py-2 text-xs font-semibold text-forest">
+          Add {formatINR(freeGap)} more for free delivery
+        </p>
+      )}
+      {delivery.estimate && <p className="mt-3 text-xs text-muted">{delivery.estimate}</p>}
       {children}
     </aside>
   );

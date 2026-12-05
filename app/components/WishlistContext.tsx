@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { getProduct } from "@/lib/data";
+import { useStore } from "./StoreContext";
 
 type WishlistContextValue = {
   /** Product slugs, most recently saved first. */
@@ -19,11 +19,14 @@ const WishlistContext = createContext<WishlistContextValue | null>(null);
 const STORAGE_KEY = "art-emporium-wishlist";
 
 // Wishlist kept in the browser (localStorage), like the cart.
-export function WishlistProvider({ children }: { children: ReactNode }) {
+/** `persist={false}` keeps the wishlist in memory only (used by the admin preview). */
+export function WishlistProvider({ children, persist = true }: { children: ReactNode; persist?: boolean }) {
+  const { getProduct } = useStore();
   const [slugs, setSlugs] = useState<string[]>([]);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(!persist);
 
   useEffect(() => {
+    if (!persist) return;
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
       if (Array.isArray(saved)) {
@@ -34,11 +37,13 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       // ignore broken storage
     }
     setReady(true);
+    // Read once on load; later catalogue changes don't need a re-read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(STORAGE_KEY, JSON.stringify(slugs));
-  }, [slugs, ready]);
+    if (ready && persist) localStorage.setItem(STORAGE_KEY, JSON.stringify(slugs));
+  }, [slugs, ready, persist]);
 
   const value: WishlistContextValue = {
     slugs,

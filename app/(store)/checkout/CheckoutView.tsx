@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import { cartLines, cartTotals, isPincode, normalisePhone } from "@/lib/cart";
-import { contact, formatINR } from "@/lib/data";
-import Breadcrumbs from "../components/Breadcrumbs";
-import { useCart } from "../components/CartContext";
-import { CheckIcon } from "../components/Icons";
+import { useEffect, useState, type FormEvent } from "react";
+import { cartLines, cartTotals, isEmail, isPincode, normalisePhone } from "@/lib/cart";
+import { formatINR, telHref } from "@/lib/data";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import { useCart } from "@/app/components/CartContext";
+import { CheckIcon } from "@/app/components/Icons";
+import { useStore } from "@/app/components/StoreContext";
 import { OrderSummary } from "../cart/CartView";
 
 type Fields = {
@@ -27,7 +28,7 @@ function validate(f: Fields) {
   const e: Partial<Record<keyof Fields, string>> = {};
   if (!f.name.trim()) e.name = "Please enter your full name.";
   if (!normalisePhone(f.phone)) e.phone = "Enter a valid 10-digit mobile number.";
-  if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) e.email = "Enter a valid email address.";
+  if (f.email.trim() && !isEmail(f.email)) e.email = "Enter a valid email address.";
   if (!f.address.trim()) e.address = "Please enter your address.";
   if (!f.city.trim()) e.city = "Please enter your city.";
   if (!f.state.trim()) e.state = "Please enter your state.";
@@ -35,19 +36,89 @@ function validate(f: Fields) {
   return e;
 }
 
+type Coupon = { code: string; discount: number; description: string };
+type Placed = { orderNumber: string; total: number; phone: string; account: boolean };
+
 export default function CheckoutView() {
   const { items, ready, clear } = useCart();
+  const { getProduct, delivery, store } = useStore();
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
-  const [placed, setPlaced] = useState<{ orderId: string; total: number; phone: string } | null>(null);
+  const [serverError, setServerError] = useState("");
+  const [placed, setPlaced] = useState<Placed | null>(null);
+  const [loggedIn, setLoggedIn] = useState(false);
 
-  const lines = cartLines(items);
-  const totals = cartTotals(lines);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+
+  const lines = cartLines(items, getProduct);
+  const totals = cartTotals(lines, delivery, coupon);
+  const stockProblem = lines.some((l) => l.qty > l.available);
+
+  // Logged-in customers: fill in their details and last address.
+  useEffect(() => {
+    let live = true;
+    fetch("/api/account/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (!live || !me?.customer) return;
+        setLoggedIn(true);
+        const c = me.customer;
+        const a = c.address ?? {};
+        setFields((f) => ({
+          ...f,
+          name: f.name || c.name || "",
+          phone: f.phone || c.phone || "",
+          email: f.email || c.email || "",
+          address: f.address || a.address || "",
+          city: f.city || a.city || "",
+          state: f.state || a.state || "",
+          pincode: f.pincode || a.pincode || "",
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // A coupon was checked against the old cart total; drop it if the cart changes.
+  const subtotal = totals.subtotal;
+  const [checkedFor, setCheckedFor] = useState(subtotal);
+  if (coupon && checkedFor !== subtotal) {
+    setCoupon(null);
+    setCheckedFor(subtotal);
+  }
 
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFields((f) => ({ ...f, [k]: e.target.value }));
     if (errors[k]) setErrors((er) => ({ ...er, [k]: undefined }));
+  };
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponBusy(true);
+    setCouponError("");
+    try {
+      const res = await fetch("/api/coupons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "This coupon is not valid.");
+      setCoupon(data);
+      setCheckedFor(subtotal);
+      setCouponInput("");
+    } catch (err) {
+      setCouponError(err instanceof Error ? err.message : "This coupon is not valid.");
+    } finally {
+      setCouponBusy(false);
+    }
   };
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -60,15 +131,24 @@ export default function CheckoutView() {
       return;
     }
     setStatus("sending");
+    setServerError("");
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, customer: fields }),
+        body: JSON.stringify({ items, customer: fields, coupon: coupon?.code ?? null }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setPlaced({ orderId: data.orderId, total: data.total, phone: normalisePhone(fields.phone) ?? fields.phone });
+      if (!res.ok) {
+        setServerError(data.error ?? "");
+        throw new Error(data.error);
+      }
+      setPlaced({
+        orderNumber: data.orderNumber,
+        total: data.total,
+        phone: normalisePhone(fields.phone) ?? fields.phone,
+        account: loggedIn,
+      });
       clear();
       window.scrollTo({ top: 0 });
     } catch {
@@ -85,16 +165,27 @@ export default function CheckoutView() {
           </span>
           <h1 className="mt-5 font-serif text-h2 font-semibold">Thank you for your order!</h1>
           <p className="mx-auto mt-3 text-muted">
-            Your order <strong className="text-ink">{placed.orderId}</strong> of{" "}
-            <strong className="text-ink">{formatINR(placed.total)}</strong> has been received. We will call
-            you on <strong className="text-ink">{placed.phone}</strong> to confirm delivery and payment.
+            Your order <strong className="text-ink">{placed.orderNumber}</strong> of{" "}
+            <strong className="text-ink">{formatINR(placed.total)}</strong> has been received. Please keep the
+            amount ready to pay in cash on delivery. We will call you on{" "}
+            <strong className="text-ink">{placed.phone}</strong> to confirm it.
           </p>
-          <Link
-            href="/shop"
-            className="mt-7 inline-flex min-h-12 items-center rounded-md bg-forest px-6 font-semibold text-white hover:bg-forest-dark"
-          >
-            Continue Shopping
-          </Link>
+          <div className="mt-7 flex flex-wrap justify-center gap-3">
+            {placed.account && (
+              <Link
+                href="/account"
+                className="inline-flex min-h-12 items-center rounded-md border-2 border-forest px-6 font-semibold text-forest hover:bg-forest hover:text-white"
+              >
+                View My Orders
+              </Link>
+            )}
+            <Link
+              href="/shop"
+              className="inline-flex min-h-12 items-center rounded-md bg-forest px-6 font-semibold text-white hover:bg-forest-dark"
+            >
+              Continue Shopping
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -150,7 +241,14 @@ export default function CheckoutView() {
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:mt-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
           <form onSubmit={onSubmit} noValidate className="rounded-xl border border-line bg-white p-5 sm:p-6">
-            <h2 className="font-serif text-xl font-semibold">Delivery Details</h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-xl font-semibold">Delivery Details</h2>
+              {!loggedIn && (
+                <Link href="/account?next=/checkout" className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-2">
+                  Log in for faster checkout
+                </Link>
+              )}
+            </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">{field("name", "Full name", { autoComplete: "name" })}</div>
               {field("phone", "Mobile number", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "10-digit number" })}
@@ -175,44 +273,123 @@ export default function CheckoutView() {
               </div>
             </div>
 
+            <fieldset className="mt-6">
+              <legend className="font-serif text-xl font-semibold">Payment</legend>
+              <label className="mt-3 flex min-h-14 items-center gap-3 rounded-lg border-2 border-forest bg-cream px-4">
+                <input type="radio" name="payment" value="COD" checked readOnly className="size-5 accent-forest" />
+                <span>
+                  <span className="block font-semibold">Cash on Delivery</span>
+                  <span className="block text-sm text-muted">Pay in cash when your order arrives.</span>
+                </span>
+              </label>
+            </fieldset>
+
             {status === "error" && (
               <p role="alert" className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-800">
-                Sorry, we couldn&apos;t place your order. Please try again, or call us on{" "}
-                <a href={`tel:+${contact.phoneIntl}`} className="font-semibold underline">
-                  {contact.phone}
+                {serverError || "Sorry, we couldn't place your order. Please try again."} You can also call us on{" "}
+                <a href={telHref(store.phone)} className="font-semibold underline">
+                  {store.phone}
                 </a>
+                .
+              </p>
+            )}
+            {stockProblem && (
+              <p role="alert" className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-800">
+                Some items are not available in the quantity you picked.{" "}
+                <Link href="/cart" className="font-semibold underline">
+                  Update your cart
+                </Link>
                 .
               </p>
             )}
 
             <button
               type="submit"
-              disabled={status === "sending"}
+              disabled={status === "sending" || stockProblem}
               className="mt-6 flex min-h-12 w-full items-center justify-center rounded-md bg-forest px-6 text-base font-semibold text-white hover:bg-forest-dark disabled:opacity-60"
             >
-              {status === "sending" ? "Placing order…" : `Place Order · ${formatINR(totals.subtotal)}`}
+              {status === "sending" ? "Placing order…" : `Place Order · ${formatINR(totals.total)}`}
             </button>
             <p className="mt-3 text-center text-xs text-muted">
-              We&apos;ll call you to confirm delivery and payment before dispatch.
+              We&apos;ll call you to confirm your order before dispatch.
             </p>
           </form>
 
           <div className="space-y-4 lg:sticky lg:top-32">
             <ul className="divide-y divide-line rounded-xl border border-line bg-white">
-              {lines.map(({ product, qty, lineTotal }) => (
-                <li key={product.slug} className="flex items-center gap-3 p-3">
+              {lines.map(({ key, product, color, image, qty, lineTotal }) => (
+                <li key={key} className="flex items-center gap-3 p-3">
                   <span className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-[#f3eee6]">
-                    <Image src={product.images[0]} alt="" fill sizes="64px" className="object-contain" />
+                    {image && <Image src={image} alt="" fill sizes="64px" className="object-contain" />}
                     <span className="absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full bg-forest px-1 text-[0.7rem] font-semibold leading-5 text-white">
                       {qty}
                     </span>
                   </span>
-                  <span className="min-w-0 flex-1 text-sm font-medium">{product.name}</span>
+                  <span className="min-w-0 flex-1 text-sm font-medium">
+                    {product.name}
+                    {color && <span className="block text-xs font-normal text-muted">Colour: {color.name}</span>}
+                  </span>
                   <span className="text-sm font-semibold tabular-nums">{formatINR(lineTotal)}</span>
                 </li>
               ))}
             </ul>
-            <OrderSummary totals={totals}>
+
+            <div className="rounded-xl border border-line bg-white p-5">
+              <label htmlFor="co-coupon" className="text-sm font-semibold">
+                Coupon code
+              </label>
+              {coupon ? (
+                <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-[#dcebd9] px-3 py-2 text-sm">
+                  <span>
+                    <strong className="text-forest">{coupon.code}</strong> applied
+                    {coupon.description && <span className="block text-xs text-muted">{coupon.description}</span>}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCoupon(null)}
+                    className="min-h-11 px-2 font-semibold text-forest underline underline-offset-2"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="co-coupon"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      setCouponError("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyCoupon();
+                      }
+                    }}
+                    autoComplete="off"
+                    aria-invalid={!!couponError}
+                    aria-describedby={couponError ? "co-coupon-err" : undefined}
+                    className="block min-h-12 w-full min-w-0 rounded-md border border-line bg-white px-3.5 text-base uppercase outline-none focus:border-forest focus:ring-2 focus:ring-forest/20 aria-[invalid=true]:border-red-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyCoupon}
+                    disabled={couponBusy || !couponInput.trim()}
+                    className="min-h-12 shrink-0 rounded-md border-2 border-forest px-5 font-semibold text-forest hover:bg-forest hover:text-white disabled:opacity-50"
+                  >
+                    {couponBusy ? "Checking…" : "Apply"}
+                  </button>
+                </div>
+              )}
+              {couponError && (
+                <p id="co-coupon-err" className="mt-1 text-sm text-red-700">
+                  {couponError}
+                </p>
+              )}
+            </div>
+
+            <OrderSummary totals={totals} delivery={delivery}>
               <Link href="/cart" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-forest hover:underline">
                 Edit cart
               </Link>

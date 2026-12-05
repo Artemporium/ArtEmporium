@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { contact } from "@/lib/data";
 import { MailIcon } from "./Icons";
+import { useStore } from "./StoreContext";
 
-export default function Newsletter() {
+export default function Newsletter({ title, text }: { title: string; text: string }) {
   const [email, setEmail] = useState("");
+  const { store } = useStore();
 
   // No mailing-list service yet: this opens the visitor's email app with a
   // ready-made subscribe request. Replace with a real provider later.
@@ -13,22 +14,20 @@ export default function Newsletter() {
     e.preventDefault();
     const subject = encodeURIComponent("Newsletter subscription");
     const body = encodeURIComponent(`Please add ${email} to the Art Emporium newsletter.`);
-    window.location.href = `mailto:${contact.email}?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:${store.email}?subject=${subject}&body=${body}`;
   };
 
   return (
-    <section aria-labelledby="newsletter-title" className="pb-10 lg:pb-14">
+    <section aria-labelledby="newsletter-title" className="py-8 lg:py-12">
       <div className="container-site">
         <div className="flex flex-col gap-5 rounded-xl border border-line bg-sand p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:px-10">
           <div className="flex items-start gap-4">
             <MailIcon className="size-10 shrink-0 text-ink" strokeWidth={1.3} />
             <div>
               <h2 id="newsletter-title" className="font-serif text-xl font-semibold">
-                Stay Updated
+                {title}
               </h2>
-              <p className="text-sm text-muted">
-                Get new arrivals, exclusive offers and leather care tips.
-              </p>
+              {text && <p className="text-sm text-muted">{text}</p>}
             </div>
           </div>
 

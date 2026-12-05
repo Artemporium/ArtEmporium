@@ -1,4 +1,4 @@
-import { getCategory, products, type Product } from "./data";
+import type { Category, Product } from "./types";
 
 const normalise = (s: string) =>
   s
@@ -14,14 +14,19 @@ const stem = (w: string) => w.replace(/ies$/, "y").replace(/(?<!s)s$/, "");
  * Client-side product search. Every word must match somewhere (name, category,
  * description or highlights); name matches rank highest.
  */
-export function searchProducts(query: string, limit?: number): Product[] {
+export function searchProducts(
+  query: string,
+  products: Product[],
+  categories: Category[],
+  limit?: number,
+): Product[] {
   const words = normalise(query).split(" ").filter(Boolean).map(stem);
   if (words.length === 0) return [];
 
   const scored = products
     .map((p) => {
       const name = normalise(p.name);
-      const category = normalise(getCategory(p.category)?.name ?? "");
+      const category = normalise(categories.find((c) => c.slug === p.category)?.name ?? "");
       const body = normalise(`${p.description} ${p.highlights.join(" ")}`);
       let score = 0;
       for (const w of words) {

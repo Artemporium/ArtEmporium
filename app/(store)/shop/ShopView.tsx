@@ -1,10 +1,12 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { categories, getCategory, products, type Product } from "@/lib/data";
-import Breadcrumbs from "../components/Breadcrumbs";
-import Dropdown from "../components/Dropdown";
-import ProductCard from "../components/ProductCard";
+import { stockOf } from "@/lib/cart";
+import type { Product } from "@/lib/types";
+import { useStore } from "@/app/components/StoreContext";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import Dropdown from "@/app/components/Dropdown";
+import ProductCard from "@/app/components/ProductCard";
 
 export type ShopFilters = { category: string; price: string; sort: string };
 
@@ -24,7 +26,7 @@ const sorts = [
   { value: "discount", label: "Biggest Discount" },
 ];
 
-function applyFilters(f: ShopFilters): Product[] {
+function applyFilters(products: Product[], f: ShopFilters): Product[] {
   const range = priceRanges.find((r) => r.value === f.price) ?? priceRanges[0];
   const list = products.filter(
     (p) => (f.category === "all" || p.category === f.category) && range.test(p.price),
@@ -38,13 +40,18 @@ function applyFilters(f: ShopFilters): Product[] {
     case "discount":
       return [...list].sort((a, b) => off(b) - off(a));
     default:
-      return [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
+      // Featured first, then the admin's order; sold-out pieces go to the end.
+      return [...list].sort(
+        (a, b) =>
+          Number(stockOf(b) > 0) - Number(stockOf(a) > 0) || Number(b.featured) - Number(a.featured),
+      );
   }
 }
 
 /** Reads the filters from the URL. Must be rendered inside <Suspense>. */
 export function ShopFromUrl() {
   const params = useSearchParams();
+  const { getCategory } = useStore();
   const category = params.get("category");
   return (
     <ShopView
@@ -60,6 +67,7 @@ export function ShopFromUrl() {
 export function ShopView({ filters }: { filters: ShopFilters }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { products, categories, getCategory } = useStore();
 
   const update = (patch: Partial<ShopFilters>) => {
     const next = { ...filters, ...patch };
@@ -71,7 +79,7 @@ export function ShopView({ filters }: { filters: ShopFilters }) {
     router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
   };
 
-  const list = applyFilters(filters);
+  const list = applyFilters(products, filters);
   const filtered = filters.category !== "all" || filters.price !== "all";
   const category = getCategory(filters.category);
   const title = category ? category.name : "Shop All Products";

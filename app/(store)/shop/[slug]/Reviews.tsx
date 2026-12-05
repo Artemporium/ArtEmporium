@@ -1,15 +1,42 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckIcon, ReviewIcon, StarIcon } from "../../components/Icons";
+import type { PublicReview } from "@/lib/types";
+import { CheckIcon, ReviewIcon, StarIcon } from "@/app/components/Icons";
 
 type Fields = { name: string; title: string; text: string; contact: string };
 const EMPTY: Fields = { name: "", title: "", text: "", contact: "" };
 const LABELS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
-// Approved reviews will be listed here once a review store is connected.
-// For now every product shows the empty state.
-export default function Reviews({ productSlug, productName }: { productSlug: string; productName: string }) {
+const SHOW_FIRST = 5;
+
+const reviewDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+function StarRow({ value, className }: { value: number; className: string }) {
+  return (
+    <span className="flex gap-0.5" role="img" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <StarIcon key={n} className={`${className} ${n <= Math.round(value) ? "text-[#e0a526]" : "text-[#e8dcc4]"}`} />
+      ))}
+    </span>
+  );
+}
+
+// Approved reviews are listed here; new ones wait for approval in the admin panel.
+export default function Reviews({
+  productSlug,
+  productName,
+  reviews,
+  average,
+}: {
+  productSlug: string;
+  productName: string;
+  reviews: PublicReview[];
+  average: number;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const shownReviews = showAll ? reviews : reviews.slice(0, SHOW_FIRST);
   const [mode, setMode] = useState<"idle" | "form" | "done">("idle");
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
@@ -88,12 +115,26 @@ export default function Reviews({ productSlug, productName }: { productSlug: str
         <div className="mt-6 grid overflow-hidden rounded-xl border border-line bg-white lg:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           {/* Summary */}
           <div className="flex flex-col items-center gap-3 border-b border-line p-6 text-center sm:p-8 lg:items-start lg:border-r lg:border-b-0 lg:text-left">
-            <span className="flex gap-1 text-[#e8dcc4]" role="img" aria-label="No ratings yet">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <StarIcon key={n} className="size-7" />
-              ))}
-            </span>
-            <p className="text-muted">No ratings yet</p>
+            {reviews.length > 0 ? (
+              <>
+                <p className="text-[clamp(2.25rem,2rem+1vw,3rem)] font-bold leading-none tabular-nums">
+                  {average.toFixed(1)}
+                </p>
+                <StarRow value={average} className="size-7" />
+                <p className="text-muted">
+                  Based on {reviews.length} {reviews.length === 1 ? "review" : "reviews"}
+                </p>
+              </>
+            ) : (
+              <>
+                <span className="flex gap-1 text-[#e8dcc4]" role="img" aria-label="No ratings yet">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <StarIcon key={n} className="size-7" />
+                  ))}
+                </span>
+                <p className="text-muted">No ratings yet</p>
+              </>
+            )}
             {mode === "idle" && (
               <button
                 type="button"
@@ -108,7 +149,35 @@ export default function Reviews({ productSlug, productName }: { productSlug: str
 
           {/* Empty state / form / thank you */}
           <div id="reviews-panel" ref={panelRef} className="p-6 sm:p-8">
-            {mode === "idle" && (
+            {mode === "idle" && reviews.length > 0 && (
+              <div>
+                <ul className="divide-y divide-line">
+                  {shownReviews.map((r) => (
+                    <li key={r.id} className="py-5 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <StarRow value={r.rating} className="size-4" />
+                        {r.title && <p className="font-semibold">{r.title}</p>}
+                      </div>
+                      <p className="mt-2 whitespace-pre-line">{r.body}</p>
+                      <p className="mt-2 text-sm text-muted">
+                        {r.name} · {reviewDate(r.createdAt)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {reviews.length > SHOW_FIRST && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((v) => !v)}
+                    className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-2"
+                  >
+                    {showAll ? "Show fewer reviews" : `Show all ${reviews.length} reviews`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {mode === "idle" && reviews.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center py-4 text-center">
                 <ReviewIcon className="size-12 text-leather" strokeWidth={1.3} />
                 <p className="mx-auto mt-4 text-lg font-semibold">No reviews yet</p>

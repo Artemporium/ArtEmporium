@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentType, type SVGProps } from "react";
+import { Suspense, useState, type ComponentType, type SVGProps } from "react";
 import { useCart } from "./CartContext";
 import { CartIcon, GridIcon, HeartIcon, HomeIcon, SearchIcon } from "./Icons";
 import SearchDialog from "./SearchDialog";
@@ -35,7 +35,18 @@ function TabIcon({ icon: Icon, badge, active }: { icon: Icon; badge?: number; ac
 
 /** App-style bottom navigation for phones and small tablets (below 768px). */
 export default function MobileTabBar() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={null}>
+      <MobileTabBarWithPath />
+    </Suspense>
+  );
+}
+
+function MobileTabBarWithPath() {
+  return <MobileTabBarView pathname={usePathname()} />;
+}
+
+function MobileTabBarView({ pathname }: { pathname: string }) {
   const { count } = useCart();
   const wishlist = useWishlist();
   const [searchOpen, setSearchOpen] = useState(false);

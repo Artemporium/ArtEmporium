@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { categories, categoryHref } from "@/lib/data";
+import { categoryHref } from "@/lib/data";
+import { useStore } from "@/app/components/StoreContext";
 import { popularSearches, searchProducts } from "@/lib/search";
-import Breadcrumbs from "../components/Breadcrumbs";
-import { SearchIcon } from "../components/Icons";
-import ProductCard from "../components/ProductCard";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import { SearchIcon } from "@/app/components/Icons";
+import ProductCard from "@/app/components/ProductCard";
 
 /** Reads ?q= from the URL. Must be rendered inside <Suspense>. */
 export function SearchFromUrl() {
@@ -20,8 +21,9 @@ export function SearchView({ query }: { query: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [text, setText] = useState(query);
+  const { products, categories } = useStore();
   const q = query.trim();
-  const results = q ? searchProducts(q) : [];
+  const results = q ? searchProducts(q, products, categories) : [];
 
   const go = (value: string) => {
     const v = value.trim();

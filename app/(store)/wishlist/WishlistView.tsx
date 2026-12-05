@@ -2,21 +2,26 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { getProduct, type Product } from "@/lib/data";
-import Breadcrumbs from "../components/Breadcrumbs";
-import { useCart } from "../components/CartContext";
-import { CheckIcon, HeartIcon } from "../components/Icons";
-import ProductCard from "../components/ProductCard";
-import { useWishlist } from "../components/WishlistContext";
+import { cartKey, defaultColor, stockOf } from "@/lib/cart";
+import type { Product } from "@/lib/types";
+import { useStore } from "@/app/components/StoreContext";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import { useCart } from "@/app/components/CartContext";
+import { CheckIcon, HeartIcon } from "@/app/components/Icons";
+import ProductCard from "@/app/components/ProductCard";
+import { useWishlist } from "@/app/components/WishlistContext";
 
 export default function WishlistView() {
   const { slugs, ready, clear } = useWishlist();
   const { add } = useCart();
   const [movedAll, setMovedAll] = useState(false);
+  const { getProduct } = useStore();
   const items = slugs.map(getProduct).filter((p): p is Product => !!p);
 
   const addAll = () => {
-    items.forEach((p) => add(p.slug));
+    items
+      .filter((p) => stockOf(p) > 0)
+      .forEach((p) => add(cartKey(p.slug, defaultColor(p)?.id)));
     setMovedAll(true);
     setTimeout(() => setMovedAll(false), 1800);
   };

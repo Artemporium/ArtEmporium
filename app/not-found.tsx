@@ -1,7 +1,9 @@
 import Link from "next/link";
+import StoreShell from "./components/StoreShell";
 
 export default function NotFound() {
   return (
+    <StoreShell>
     <main className="container-site grid min-h-[60vh] place-items-center py-16 text-center">
       <div>
         <p className="font-serif text-[clamp(4rem,3rem+5vw,8rem)] font-semibold leading-none text-leather/80">404</p>
@@ -25,5 +27,6 @@ export default function NotFound() {
         </div>
       </div>
     </main>
+    </StoreShell>
   );
 }

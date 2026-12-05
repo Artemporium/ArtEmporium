@@ -2,13 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { formatINR, type Product } from "@/lib/data";
-import { MAX_QTY, useCart } from "../../components/CartContext";
-import { CartIcon, CheckIcon, HeartIcon, MinusIcon, PlusIcon } from "../../components/Icons";
-import { useWishlist } from "../../components/WishlistContext";
+import { cartKey, maxQty } from "@/lib/cart";
+import { formatINR } from "@/lib/data";
+import type { Product, ProductColor } from "@/lib/types";
+import { useCart } from "@/app/components/CartContext";
+import { CartIcon, CheckIcon, HeartIcon, MinusIcon, PlusIcon } from "@/app/components/Icons";
+import { useWishlist } from "@/app/components/WishlistContext";
 
-export default function ProductActions({ product }: { product: Product }) {
-  const { add } = useCart();
+export default function ProductActions({ product, color }: { product: Product; color: ProductColor | null }) {
+  const { add, items } = useCart();
+  const key = cartKey(product.slug, color?.id);
+  // Most they can still add: stock (up to 10) minus what is already in the cart.
+  const limit = Math.max(0, maxQty(product, color?.id) - (items[key] ?? 0));
+  const soldOut = maxQty(product, color?.id) === 0;
   const wishlist = useWishlist();
   const saved = wishlist.has(product.slug);
   const router = useRouter();
@@ -20,14 +26,16 @@ export default function ProductActions({ product }: { product: Product }) {
   const savings = Math.max(0, product.mrp - product.price) * qty;
 
   const handleAdd = () => {
-    add(product.slug, qty);
+    add(key, Math.min(qty, Math.max(limit, 1)));
+    setQty(1);
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
   };
 
   // Buy Now: put it in the cart and go straight to checkout.
   const handleBuy = () => {
-    add(product.slug, qty);
+    // Already in the cart with enough? Just go to checkout.
+    if (limit > 0) add(key, Math.min(qty, limit));
     router.push("/checkout");
   };
 
@@ -69,7 +77,7 @@ export default function ProductActions({ product }: { product: Product }) {
   return (
     <>
       <div ref={inlineRef} className="space-y-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${soldOut ? "hidden" : ""}`}>
           <span className="text-sm font-semibold">Quantity</span>
           <div className="flex items-center rounded-md border border-line bg-white">
             <button
@@ -86,8 +94,8 @@ export default function ProductActions({ product }: { product: Product }) {
             </span>
             <button
               type="button"
-              onClick={() => setQty((q) => Math.min(MAX_QTY, q + 1))}
-              disabled={qty >= MAX_QTY}
+              onClick={() => setQty((q) => Math.min(Math.max(limit, 1), q + 1))}
+              disabled={qty >= limit}
               aria-label="Increase quantity"
               className="grid size-11 place-items-center disabled:opacity-40"
             >
@@ -110,14 +118,20 @@ export default function ProductActions({ product }: { product: Product }) {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <button type="button" onClick={handleAdd} className={`${addBtn} text-base`}>
-            {addLabel}
-          </button>
-          <button type="button" onClick={handleBuy} className={`${buyBtn} text-base`}>
-            Buy Now
-          </button>
-        </div>
+        {soldOut ? (
+          <p className="flex min-h-12 items-center justify-center rounded-md border border-line bg-sand px-4 font-semibold text-muted">
+            {color ? `${color.name} is out of stock` : "Out of stock"}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button type="button" onClick={handleAdd} disabled={limit === 0} className={`${addBtn} text-base disabled:opacity-60`}>
+              {limit === 0 && !added ? "All in your cart" : addLabel}
+            </button>
+            <button type="button" onClick={handleBuy} className={`${buyBtn} text-base`}>
+              Buy Now
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => wishlist.toggle(product.slug)}
@@ -134,6 +148,7 @@ export default function ProductActions({ product }: { product: Product }) {
 
       {/* Mobile sticky buy bar */}
       <div
+        hidden={soldOut}
         aria-hidden={!showBar}
         className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur transition-transform duration-200 lg:hidden ${
           showBar ? "translate-y-0" : "pointer-events-none translate-y-full"
@@ -141,7 +156,10 @@ export default function ProductActions({ product }: { product: Product }) {
       >
         <div className="container-site py-2.5">
           <p className="mb-2 flex items-baseline justify-between gap-3 text-sm">
-            <span className="truncate text-muted">{product.name}</span>
+            <span className="truncate text-muted">
+              {product.name}
+              {color ? ` · ${color.name}` : ""}
+            </span>
             <span className="shrink-0 font-bold tabular-nums">
               {qty > 1 && <span className="font-normal text-muted">Total ({qty}) </span>}
               {formatINR(qty > 1 ? total : product.price)}
@@ -151,8 +169,9 @@ export default function ProductActions({ product }: { product: Product }) {
             <button
               type="button"
               onClick={handleAdd}
+              disabled={limit === 0}
               tabIndex={showBar ? 0 : -1}
-              className={`${addBtn} text-sm`}
+              className={`${addBtn} text-sm disabled:opacity-60`}
             >
               {addLabel}
             </button>

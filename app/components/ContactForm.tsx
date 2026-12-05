@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { normalisePhone } from "@/lib/cart";
-import { contact } from "@/lib/data";
-import Dropdown from "../components/Dropdown";
-import { CheckIcon } from "../components/Icons";
+import { isEmail, normalisePhone } from "@/lib/cart";
+import { telHref } from "@/lib/data";
+import { useStore } from "@/app/components/StoreContext";
+import Dropdown from "@/app/components/Dropdown";
+import { CheckIcon } from "@/app/components/Icons";
 
 const topics = [
   { value: "product", label: "Product question" },
@@ -15,9 +16,9 @@ const topics = [
 
 type Fields = { name: string; phone: string; email: string; message: string };
 const EMPTY: Fields = { name: "", phone: "", email: "", message: "" };
-const isEmail = (v: string) => /^\S+@\S+\.\S+$/.test(v.trim());
 
 export default function ContactForm() {
+  const { store } = useStore();
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [topic, setTopic] = useState(topics[0].value);
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
@@ -157,8 +158,8 @@ export default function ContactForm() {
       {status === "error" && (
         <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
           Sorry, we couldn&apos;t send your message. Please try again, or call us on{" "}
-          <a href={`tel:+${contact.phoneIntl}`} className="font-semibold underline">
-            {contact.phone}
+          <a href={telHref(store.phone)} className="font-semibold underline">
+            {store.phone}
           </a>
           .
         </p>

@@ -4,9 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { categories, categoryHref, formatINR, getCategory } from "@/lib/data";
+import { categoryHref, formatINR } from "@/lib/data";
 import { popularSearches, searchProducts } from "@/lib/search";
 import { CloseIcon, SearchIcon } from "./Icons";
+import { useStore } from "./StoreContext";
 
 const LIVE_LIMIT = 6;
 
@@ -17,6 +18,7 @@ export default function SearchDialog({ open, onClose }: { open: boolean; onClose
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const { products, categories, getCategory } = useStore();
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -29,7 +31,7 @@ export default function SearchDialog({ open, onClose }: { open: boolean; onClose
     }
   }, [open]);
 
-  const all = query.trim() ? searchProducts(query) : [];
+  const all = query.trim() ? searchProducts(query, products, categories) : [];
   const results = all.slice(0, LIVE_LIMIT);
 
   const done = () => {

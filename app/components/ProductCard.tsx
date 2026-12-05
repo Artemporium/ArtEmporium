@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { discountPercent, formatINR, type Product } from "@/lib/data";
+import { cartKey, defaultColor, imagesFor, stockOf } from "@/lib/cart";
+import { discountPercent, formatINR } from "@/lib/data";
+import type { Product } from "@/lib/types";
 import { useCart } from "./CartContext";
 import WishlistHeart from "./WishlistHeart";
 import { CartIcon, CheckIcon } from "./Icons";
@@ -24,16 +26,22 @@ export default function ProductCard({
   const [added, setAdded] = useState(false);
   const off = discountPercent(product.price, product.mrp);
   const href = `/shop/${product.slug}`;
+  const color = defaultColor(product);
+  const key = cartKey(product.slug, color?.id);
+  const image = product.images[0] ?? imagesFor(product, color?.id)[0];
+  const soldOut = stockOf(product) <= 0;
+  // With more than one colour the customer picks it on the product page.
+  const pickColour = product.colors.length > 1;
 
   const handleAdd = () => {
-    add(product.slug);
+    add(key);
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
   };
 
   // Buy Now: make sure it's in the cart (without adding a second one), then go to checkout.
   const handleBuy = () => {
-    if (!items[product.slug]) add(product.slug);
+    if (!items[key]) add(key);
     router.push("/checkout");
   };
 
@@ -43,13 +51,22 @@ export default function ProductCard({
   return (
     <article className="@container group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white shadow-sm transition-shadow hover:shadow-md">
       <div className="relative aspect-square w-full overflow-hidden bg-[#f3eee6]">
-        <Image
-          src={product.images[0]}
-          alt=""
-          fill
-          sizes={sizes}
-          className="object-contain transition-transform duration-300 [@media(hover:hover)]:group-hover:scale-105"
-        />
+        {image && (
+          <Image
+            src={image}
+            alt=""
+            fill
+            sizes={sizes}
+            className={`object-contain transition-transform duration-300 [@media(hover:hover)]:group-hover:scale-105 ${
+              soldOut ? "opacity-60" : ""
+            }`}
+          />
+        )}
+        {soldOut && (
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink/80 py-1 text-center text-xs font-semibold text-white">
+            Out of stock
+          </span>
+        )}
         {/* Badges: discount and "New". Hidden on phones, where the small card gets crowded;
             the struck-through MRP still shows the discount there. */}
         <div className="pointer-events-none absolute left-2 top-2 hidden flex-col items-start gap-1 sm:flex">
@@ -74,6 +91,20 @@ export default function ProductCard({
           </Link>
         </h3>
 
+        {product.colors.length > 1 && (
+          <p className="flex items-center gap-1.5" aria-label={`${product.colors.length} colours`}>
+            {product.colors.slice(0, 5).map((c) => (
+              <span
+                key={c.id}
+                title={c.name}
+                className="size-3.5 rounded-full border border-ink/20"
+                style={{ backgroundColor: c.hex }}
+              />
+            ))}
+            <span className="text-xs text-muted">{product.colors.length} colours</span>
+          </p>
+        )}
+
         {/* Price on its own line, then the two buttons in one row. On a narrow (mobile) card
             Add to Cart shrinks to a cart icon so Buy Now has room for its text. */}
         <div className="mt-auto flex flex-col gap-2">
@@ -88,36 +119,44 @@ export default function ProductCard({
             )}
           </div>
 
-          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 @[15rem]:grid-cols-2 @[15rem]:gap-2">
-            <button
-              type="button"
-              onClick={handleAdd}
-              aria-label={`Add ${product.name} to cart`}
-              className={`${btn} w-11 @[15rem]:w-auto ${
-                added ? "bg-forest text-white" : "bg-white text-forest hover:bg-forest hover:text-white"
-              }`}
-            >
-              {added ? (
-                <>
-                  <CheckIcon className="size-5 @[15rem]:size-4" strokeWidth={2.4} />
-                  <span className="hidden @[15rem]:inline">Added</span>
-                </>
-              ) : (
-                <>
-                  <CartIcon className="size-5 @[15rem]:hidden" />
-                  <span className="hidden @[15rem]:inline">Add to Cart</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleBuy}
-              aria-label={`Buy ${product.name} now`}
-              className={`${btn} bg-forest text-white hover:border-forest-dark hover:bg-forest-dark`}
-            >
-              Buy Now
-            </button>
-          </div>
+          {soldOut ? (
+            <span className={`${btn} cursor-not-allowed border-line bg-sand text-muted`}>Out of Stock</span>
+          ) : pickColour ? (
+            <Link href={href} className={`${btn} bg-forest text-white hover:border-forest-dark hover:bg-forest-dark`}>
+              Choose Colour
+            </Link>
+          ) : (
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 @[15rem]:grid-cols-2 @[15rem]:gap-2">
+              <button
+                type="button"
+                onClick={handleAdd}
+                aria-label={`Add ${product.name} to cart`}
+                className={`${btn} w-11 @[15rem]:w-auto ${
+                  added ? "bg-forest text-white" : "bg-white text-forest hover:bg-forest hover:text-white"
+                }`}
+              >
+                {added ? (
+                  <>
+                    <CheckIcon className="size-5 @[15rem]:size-4" strokeWidth={2.4} />
+                    <span className="hidden @[15rem]:inline">Added</span>
+                  </>
+                ) : (
+                  <>
+                    <CartIcon className="size-5 @[15rem]:hidden" />
+                    <span className="hidden @[15rem]:inline">Add to Cart</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleBuy}
+                aria-label={`Buy ${product.name} now`}
+                className={`${btn} bg-forest text-white hover:border-forest-dark hover:bg-forest-dark`}
+              >
+                Buy Now
+              </button>
+            </div>
+          )}
           <span className="sr-only" aria-live="polite">
             {added ? `${product.name} added to cart` : ""}
           </span>

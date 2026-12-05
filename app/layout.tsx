@@ -1,11 +1,5 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
-import { CartProvider } from "./components/CartContext";
-import Footer from "./components/Footer";
-import MobileTabBar from "./components/MobileTabBar";
-import Navbar from "./components/Navbar";
-import TopBar from "./components/TopBar";
-import { WishlistProvider } from "./components/WishlistContext";
 import "./globals.css";
 
 const inter = Inter({
@@ -25,19 +19,11 @@ export const metadata: Metadata = {
     "Premium handcrafted leather bags, totes, sling bags, diaries and travel essentials from Udaipur, Rajasthan.",
 };
 
+// The storefront frame is in app/(store)/layout.tsx; the admin panel has its own.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
-      <body className="min-h-screen">
-        <CartProvider>
-          <WishlistProvider>
-            <TopBar />
-            <Navbar />
-            {children}
-            <Footer />
-            <MobileTabBar />
-          </WishlistProvider>
-        </CartProvider>
+      <body className="min-h-screen">{children}
       </body>
     </html>
   );

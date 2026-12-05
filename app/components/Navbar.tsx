@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { categories, categoryHref, navLinks, products } from "@/lib/data";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { categoryHref, navLinks } from "@/lib/data";
+import type { Category, Product } from "@/lib/types";
 import { useCart } from "./CartContext";
 import {
   CartIcon,
@@ -13,10 +14,12 @@ import {
   HeartIcon,
   MenuIcon,
   SearchIcon,
+  UserIcon,
 } from "./Icons";
 import Logo from "./Logo";
 import { showsTabBar } from "./MobileTabBar";
 import SearchDialog from "./SearchDialog";
+import { useStore } from "./StoreContext";
 import { useWishlist } from "./WishlistContext";
 
 const iconBtn =
@@ -29,22 +32,27 @@ type ShopItem = { name: string; href: string; images: string[]; count: number };
 
 const countLabel = (n: number) => `${n} ${n === 1 ? "product" : "products"}`;
 
-const categoryItems: ShopItem[] = categories.map((c) => ({
-  name: c.name,
-  href: categoryHref(c.slug),
-  images: [c.image],
-  count: products.filter((p) => p.category === c.slug).length,
-}));
-
-const shopMenu: ShopItem[] = [
-  {
-    name: "All Products",
-    href: "/shop",
-    images: categories.slice(0, 4).map((c) => c.image),
-    count: products.length,
-  },
-  ...categoryItems,
-];
+function shopMenuItems(categories: Category[], products: Product[]) {
+  const categoryItems: ShopItem[] = categories.map((c) => ({
+    name: c.name,
+    href: categoryHref(c.slug),
+    images: c.image ? [c.image] : [],
+    count: products.filter((p) => p.category === c.slug).length,
+  }));
+  const shopMenu: ShopItem[] = [
+    {
+      name: "All Products",
+      href: "/shop",
+      images: categories
+        .map((c) => c.image)
+        .filter(Boolean)
+        .slice(0, 4),
+      count: products.length,
+    },
+    ...categoryItems,
+  ];
+  return { categoryItems, shopMenu };
+}
 
 /** Small product photo; "All Products" gets a 2×2 collage. */
 function MenuThumb({ images, className }: { images: string[]; className: string }) {
@@ -64,8 +72,22 @@ function MenuThumb({ images, className }: { images: string[]; className: string 
   );
 }
 
+/** The URL is only known at request time on some routes, so it streams in behind a Suspense fallback. */
 export default function Navbar() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<NavbarView pathname="" />}>
+      <NavbarWithPath />
+    </Suspense>
+  );
+}
+
+function NavbarWithPath() {
+  return <NavbarView pathname={usePathname()} />;
+}
+
+function NavbarView({ pathname }: { pathname: string }) {
+  const { categories, products } = useStore();
+  const { categoryItems, shopMenu } = shopMenuItems(categories, products);
   const { count } = useCart();
   const wishlist = useWishlist();
   const [open, setOpen] = useState(false);
@@ -221,6 +243,13 @@ export default function Navbar() {
             )}
           </Link>
           <Link
+            href="/account"
+            className={`${iconBtn} hidden md:inline-flex`}
+            aria-label="My account"
+          >
+            <UserIcon className="size-6 lg:size-7" />
+          </Link>
+          <Link
             href="/cart"
             // Below 768px the cart lives in the bottom tab bar, except on pages without it.
             className={`${iconBtn} relative ${showsTabBar(pathname) ? "hidden md:inline-flex" : "inline-flex"}`}
@@ -320,6 +349,17 @@ export default function Navbar() {
                     {wishlist.count}
                   </span>
                 )}
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/account"
+                onClick={() => setOpen(false)}
+                aria-current={isActive("/account") ? "page" : undefined}
+                className="flex min-h-12 items-center gap-2 border-b border-line/70 aria-[current=page]:text-leather"
+              >
+                <UserIcon className="size-5" />
+                My Account
               </Link>
             </li>
           </ul>

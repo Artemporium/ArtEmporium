@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { testimonials } from "@/lib/data";
+import type { Testimonial } from "@/lib/types";
 import { StarIcon } from "./Icons";
 
 const AUTOPLAY_MS = 5000;
@@ -16,7 +16,13 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-export default function Testimonials() {
+export default function Testimonials({
+  testimonials,
+  title = "What Our Customers Say",
+}: {
+  testimonials: Testimonial[];
+  title?: string;
+}) {
   const track = useRef<HTMLUListElement>(null);
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
@@ -41,7 +47,7 @@ export default function Testimonials() {
     const perView = Math.max(1, Math.round((el.clientWidth + 1) / s));
     setPages(Math.max(1, testimonials.length - perView + 1));
     setPage(Math.round(el.scrollLeft / s));
-  }, []);
+  }, [testimonials.length]);
 
   useEffect(() => {
     measure();
@@ -89,7 +95,7 @@ export default function Testimonials() {
     <section aria-labelledby="testimonials-title" className="section-y pb-6!">
       <div className="container-site">
         <h2 id="testimonials-title" className="font-serif text-h3 font-semibold">
-          What Our Customers Say
+          {title}
         </h2>
 
         <div

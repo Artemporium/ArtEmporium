@@ -1,8 +1,12 @@
 import Image from "next/image";
-import { instagramImages, social } from "@/lib/data";
+import type { HomeContent } from "@/lib/content";
+import type { StoreSettings } from "@/lib/types";
 import { InstagramIcon } from "./Icons";
 
-export default function Instagram() {
+/** Instagram strip. Hidden until an Instagram link is set in Settings. */
+export default function Instagram({ store, content }: { store: StoreSettings; content: HomeContent["instagram"] }) {
+  if (!store.instagram || content.photos.length === 0) return null;
+  const photos = content.photos.slice(0, 5);
   return (
     <section aria-labelledby="insta-title" className="py-8 lg:py-10">
       <div className="container-site grid items-center gap-5 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-8">
@@ -10,28 +14,31 @@ export default function Instagram() {
           <InstagramIcon className="size-9 shrink-0 text-[#d62976]" strokeWidth={1.8} />
           <div>
             <h2 id="insta-title" className="font-serif text-h3 font-semibold">
-              Follow Us on Instagram
+              {content.title}
             </h2>
-            <a
-              href={social.instagram}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 font-semibold hover:text-leather"
-            >
-              @{social.instagramHandle}
-            </a>
+            {store.instagramHandle && (
+              <a
+                href={store.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 font-semibold hover:text-leather"
+              >
+                @{store.instagramHandle}
+              </a>
+            )}
           </div>
         </div>
 
-        {/* Full photos, no cut-off row: 2×2 on phones, 4 across on tablets, all 5 from laptop up. */}
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-          {instagramImages.map((img, i) => (
-            <li key={img.src} className={i >= 4 ? "hidden lg:block" : undefined}>
+        {/* Square tiles: 2×2 on phones, 4 across on tablets, up to 5 from laptop up. */}
+        <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${photos.length >= 5 ? "lg:grid-cols-5" : ""}`}>
+          {photos.map((img, i) => (
+            <li key={`${img.src}-${i}`} className={i >= 4 ? "hidden lg:block" : undefined}>
               <a
-                href={social.instagram}
+                href={store.instagram}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group relative block aspect-square overflow-hidden rounded-lg"
+                aria-label={img.alt || "Open our Instagram"}
+                className="group relative block aspect-square overflow-hidden rounded-lg bg-sand"
               >
                 <Image
                   src={img.src}

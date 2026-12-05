@@ -1,23 +1,24 @@
-import Categories from "./components/Categories";
-import Craft from "./components/Craft";
-import FeaturedCollection from "./components/FeaturedCollection";
-import Features from "./components/Features";
-import Hero from "./components/Hero";
-import Instagram from "./components/Instagram";
-import Newsletter from "./components/Newsletter";
-import Testimonials from "./components/Testimonials";
+import HomeView from "@/app/components/HomeView";
+import { getCatalog, getHeroSlides, getPageContent, getSettings, getTestimonials } from "@/lib/server/catalog";
 
-export default function Home() {
+// Everything on this page is edited in the admin panel: Pages (text, photos,
+// section order), Hero Slides, Products (Featured), Categories and Reviews.
+export default async function Home() {
+  const [{ home }, { store }, { categories, products }, slides, testimonials] = await Promise.all([
+    getPageContent(),
+    getSettings(),
+    getCatalog(),
+    getHeroSlides(),
+    getTestimonials(),
+  ]);
   return (
-    <main>
-      <Hero />
-      <Features />
-      <Categories />
-      <FeaturedCollection />
-      <Craft />
-      <Testimonials />
-      <Instagram />
-      <Newsletter />
-    </main>
+    <HomeView
+      content={home}
+      store={store}
+      categories={categories}
+      products={products}
+      slides={slides}
+      testimonials={testimonials}
+    />
   );
 }

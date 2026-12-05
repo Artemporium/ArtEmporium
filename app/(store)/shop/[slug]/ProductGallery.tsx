@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import WishlistHeart from "../../components/WishlistHeart";
+import WishlistHeart from "@/app/components/WishlistHeart";
 
 export default function ProductGallery({ slug, images, name }: { slug: string; images: string[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -34,6 +34,7 @@ export default function ProductGallery({ slug, images, name }: { slug: string; i
             ref={zoomRef}
             className="relative h-full w-full transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-[1.8]"
           >
+            {images[active] && (
             <Image
               src={images[active]}
               alt={name}
@@ -43,6 +44,7 @@ export default function ProductGallery({ slug, images, name }: { slug: string; i
               sizes="(max-width: 1023px) 100vw, 50vw"
               className="object-contain"
             />
+            )}
           </div>
         </button>
         <WishlistHeart slug={slug} name={name} size="large" />
