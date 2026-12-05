@@ -14,8 +14,8 @@ export default function Categories() {
           <span aria-hidden="true" className="h-px w-12 bg-line sm:w-28" />
         </div>
 
-        {/* Mobile/tablet: 2 columns (5th tile spans both). Laptop+: 5 in a row. */}
-        <ul className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-10 lg:grid-cols-5 lg:gap-[clamp(1rem,1.5vw,2rem)]">
+        {/* Mobile/tablet: 2 columns (odd last tile spans both). Laptop+: 4 columns. */}
+        <ul className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-10 lg:grid-cols-4 lg:gap-[clamp(1rem,1.5vw,2rem)]">
           {categories.map((c, i) => {
             const lastOdd = categories.length % 2 === 1 && i === categories.length - 1;
             return (
@@ -33,8 +33,8 @@ export default function Categories() {
                       fill
                       sizes={
                         lastOdd
-                          ? "(max-width: 1023px) 100vw, 20vw"
-                          : "(max-width: 1023px) 50vw, 20vw"
+                          ? "(max-width: 1023px) 100vw, 25vw"
+                          : "(max-width: 1023px) 50vw, 25vw"
                       }
                       className="object-contain transition-transform duration-300 [@media(hover:hover)]:group-hover:scale-105"
                     />

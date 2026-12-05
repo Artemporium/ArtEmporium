@@ -155,10 +155,10 @@ export default function Navbar() {
                     <div className="absolute left-1/2 top-full z-10 -translate-x-1/2 pt-3">
                       <ul
                         id="shop-menu"
-                        className="w-[clamp(17rem,19vw,21rem)] rounded-xl border border-line bg-white p-2 text-ink shadow-xl"
+                        className="grid max-h-[calc(100dvh-clamp(72px,6vw,108px)-1.5rem)] w-[clamp(28rem,32vw,38rem)] grid-cols-2 gap-x-1 overflow-y-auto overscroll-contain rounded-xl border border-line bg-white p-2 text-ink shadow-xl"
                       >
                         {shopMenu.map((item, i) => (
-                          <li key={item.name} className={i === 0 ? "mb-1 border-b border-line pb-1" : ""}>
+                          <li key={item.name} className={i === 0 ? "col-span-2 mb-1 border-b border-line pb-1" : ""}>
                             <Link
                               href={item.href}
                               onClick={() => setShopOpen(false)}

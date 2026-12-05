@@ -14,11 +14,10 @@ export const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encod
 export const whatsappLink = (message = "Hi Art Emporium, I'd like to place an order.") =>
   `https://wa.me/${contact.phoneIntl}?text=${encodeURIComponent(message)}`;
 
-// TODO: confirm the Instagram handle, and add the other profile URLs.
-// Social icons with an empty url are not shown.
+// Social icons with an empty url are not shown. Add the other profile URLs here.
 export const social = {
-  instagramHandle: "artemporium_udaipur",
-  instagram: "https://www.instagram.com/artemporium_udaipur/",
+  instagramHandle: "artwemporium",
+  instagram: "https://www.instagram.com/artwemporium/",
   facebook: "",
   youtube: "",
   linkedin: "",
@@ -42,6 +41,9 @@ export const categories: Category[] = [
   { slug: "sling-bags", name: "Sling Bags", image: "/images/cat-sling-bags.png" },
   { slug: "leather-diaries", name: "Leather Diaries", image: "/images/cat-leather-diaries.png" },
   { slug: "duffle-bags", name: "Duffle Bags", image: "/images/cat-duffle-bags.png" },
+  { slug: "leather-belts", name: "Leather Belts", image: "/images/plain-belt.png" },
+  { slug: "leather-caps", name: "Leather Caps", image: "/images/plain-cap.png" },
+  { slug: "home-essentials", name: "Home Essentials", image: "/images/plain-chair.png" },
 ];
 
 export const categoryHref = (slug: string) => `/shop?category=${slug}`;
@@ -219,6 +221,55 @@ export const products: Product[] = [
       "Twin top handles",
       "Detachable shoulder strap",
       "Hand-stitched in Udaipur",
+    ],
+  },
+  // TODO: prices of the last three products are placeholders. Replace with real ones.
+  {
+    slug: "tan-leather-belt",
+    isNew: true,
+    name: "Tan Leather Belt",
+    category: "leather-belts",
+    images: ["/images/plain-belt.png", "/images/lifestyle-belt.png"],
+    price: 899,
+    mrp: 1199,
+    description:
+      "A wide leather belt with contrast stitching and a brushed brass buckle. It also comes in dark brown, and softens with wear.",
+    highlights: [
+      "Brushed brass buckle with keeper loop",
+      "Contrast stitching and finished edges",
+      "Available in tan and dark brown",
+    ],
+  },
+  {
+    slug: "leather-flat-cap",
+    isNew: true,
+    name: "Leather Flat Cap",
+    category: "leather-caps",
+    images: ["/images/plain-cap.png", "/images/lifestyle-cap.png"],
+    price: 1299,
+    mrp: 1699,
+    description:
+      "A flat cap in rich brown leather with a paneled crown and contrast stitching. A side snap button and a soft lining keep it comfortable all day.",
+    highlights: [
+      "Paneled crown with contrast stitching",
+      "Side snap button",
+      "Soft inner lining",
+    ],
+  },
+  {
+    slug: "cane-wood-accent-chair",
+    isNew: true,
+    name: "Cane and Wood Accent Chair",
+    category: "home-essentials",
+    images: ["/images/plain-chair.png", "/images/lifestyle-chair.png"],
+    price: 8999,
+    mrp: 10999,
+    description:
+      "A wooden accent chair with a woven cane seat and back, and wide armrests. A relaxed seat for a reading corner, bedroom or living room.",
+    highlights: [
+      "Solid wood frame with wide armrests",
+      "Woven cane seat and backrest",
+      "Cushion and throw shown for styling only",
     ],
   },
 ];
