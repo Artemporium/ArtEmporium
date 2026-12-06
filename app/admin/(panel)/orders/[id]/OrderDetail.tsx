@@ -8,6 +8,7 @@ import { ORDER_STATUSES, PAYMENT_METHOD_LABEL, type Order, type OrderStatus, typ
 import { deleteOrder, saveOrderNote, setOrderStatus, setPaymentStatus } from "../../../_actions/sales";
 import { useRunAction } from "../../../_ui/Toast";
 import { Badge, btn, Card, formatDate, inputCls, orderStatusTone, selectCls } from "../../../_ui/ui";
+import OrderReceipt from "@/app/components/OrderReceipt";
 import ShippingPanel from "./ShippingPanel";
 
 const FLOW: OrderStatus[] = ["Confirmed", "Processing", "Shipped", "Delivered"];
@@ -269,7 +270,7 @@ export default function OrderDetail({
                   Save note
                 </button>
                 <button type="button" onClick={() => window.print()} className={btn.secondary}>
-                  Print invoice
+                  Print receipt
                 </button>
               </div>
             </Card>
@@ -328,77 +329,8 @@ export default function OrderDetail({
 /** Only shown when printing. */
 function Invoice({ order, store }: { order: Order; store: StoreSettings }) {
   return (
-    <div className="hidden text-[12pt] text-black print:block">
-      <div className="flex items-start justify-between border-b-2 border-black pb-3">
-        <div>
-          <p className="font-serif text-2xl font-semibold">Art Emporium</p>
-          <p className="text-sm">{store.address}</p>
-          <p className="text-sm">
-            {store.phone} · {store.email}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-xl font-bold">INVOICE</p>
-          <p className="text-sm">{order.orderNumber}</p>
-          <p className="text-sm">{formatDate(order.createdAt)}</p>
-        </div>
-      </div>
-      <div className="mt-4">
-        <p className="font-semibold">Deliver to</p>
-        <p>{order.customerName}</p>
-        <p>{order.address}</p>
-        <p>
-          {order.city}, {order.state} {order.pincode}
-        </p>
-        <p>Phone: {order.phone}</p>
-      </div>
-      <table className="mt-5 w-full border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b border-black">
-            <th className="py-2">Item</th>
-            <th className="py-2 text-right">Qty</th>
-            <th className="py-2 text-right">Price</th>
-            <th className="py-2 text-right">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.items.map((it, i) => (
-            <tr key={i} className="border-b border-gray-300">
-              <td className="py-2">
-                {it.name}
-                {it.colorName ? ` (${it.colorName})` : ""}
-              </td>
-              <td className="py-2 text-right">{it.qty}</td>
-              <td className="py-2 text-right">{formatINR(it.price)}</td>
-              <td className="py-2 text-right">{formatINR(it.qty * it.price)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="ml-auto mt-4 w-64 space-y-1 text-sm">
-        <p className="flex justify-between">
-          <span>Subtotal</span>
-          <span>{formatINR(order.subtotal)}</span>
-        </p>
-        {order.discount > 0 && (
-          <p className="flex justify-between">
-            <span>Coupon {order.couponCode}</span>
-            <span>− {formatINR(order.discount)}</span>
-          </p>
-        )}
-        <p className="flex justify-between">
-          <span>Delivery</span>
-          <span>{order.deliveryFee ? formatINR(order.deliveryFee) : "Free"}</span>
-        </p>
-        <p className="flex justify-between border-t border-black pt-1 text-base font-bold">
-          <span>Total</span>
-          <span>{formatINR(order.total)}</span>
-        </p>
-        <p className="pt-1">
-          Payment: {PAYMENT_METHOD_LABEL[order.paymentMethod]} ({order.paymentStatus})
-        </p>
-      </div>
-      <p className="mt-10 text-center text-sm">Thank you for shopping with Art Emporium.</p>
+    <div className="hidden print:block">
+      <OrderReceipt order={order} store={store} />
     </div>
   );
 }

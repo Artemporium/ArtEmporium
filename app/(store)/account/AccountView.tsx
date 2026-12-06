@@ -612,9 +612,17 @@ function Orders({ me, onLogout }: { me: Me; onLogout: () => void }) {
                     </a>
                   </div>
                 )}
-                <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-sm">
-                  <span className="text-muted">{PAYMENT_METHOD_LABEL[o.paymentMethod]}</span>
-                  <span className="font-bold tabular-nums">Total {formatINR(o.total)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
+                  <span>
+                    <span className="block font-bold tabular-nums">Total {formatINR(o.total)}</span>
+                    <span className="block text-muted">{PAYMENT_METHOD_LABEL[o.paymentMethod]}</span>
+                  </span>
+                  <Link
+                    href={`/receipt/${encodeURIComponent(o.orderNumber)}`}
+                    className="inline-flex min-h-11 items-center rounded-md border border-line px-4 font-semibold hover:border-leather hover:text-leather"
+                  >
+                    View Receipt
+                  </Link>
                 </div>
               </li>
             ))}

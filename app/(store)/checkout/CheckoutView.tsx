@@ -296,6 +296,12 @@ export default function CheckoutView() {
             </p>
           )}
           <div className="mt-7 flex flex-wrap justify-center gap-3">
+            <Link
+              href={`/receipt/${encodeURIComponent(placed.orderNumber)}`}
+              className="inline-flex min-h-12 items-center rounded-md border-2 border-forest px-6 font-semibold text-forest hover:bg-forest hover:text-white"
+            >
+              View Receipt
+            </Link>
             {placed.account && (
               <Link
                 href="/account"

@@ -235,7 +235,7 @@ create table if not exists public.settings (
 );
 alter table public.settings drop constraint if exists settings_key_check;
 alter table public.settings add constraint settings_key_check
-  check (key in ('store', 'delivery', 'home', 'about', 'contact'));
+  check (key in ('store', 'delivery', 'home', 'about', 'contact', 'notifications'));
 
 -- ---------- triggers ----------
 drop trigger if exists categories_touch on public.categories;

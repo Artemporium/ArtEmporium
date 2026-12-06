@@ -110,3 +110,17 @@
     opacity: 1;
   }
 }
+
+/* Printed receipts: A4, and keep the brand colours on paper. */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  .receipt,
+  .receipt * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
