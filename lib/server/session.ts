@@ -96,8 +96,17 @@ export async function endCustomerSession() {
   (await cookies()).delete(CUSTOMER_COOKIE);
 }
 
-/** The logged-in customer's id, or null. */
-export async function customerId(): Promise<string | null> {
+/** The customer login cookie: whose it is and when it was issued (seconds). */
+export async function customerSession(): Promise<{ id: string; issuedAt: number } | null> {
   const payload = await verify((await cookies()).get(CUSTOMER_COOKIE)?.value);
-  return payload?.role === "customer" && typeof payload.sub === "string" ? payload.sub : null;
+  if (payload?.role !== "customer" || typeof payload.sub !== "string") return null;
+  return { id: payload.sub, issuedAt: typeof payload.iat === "number" ? payload.iat : 0 };
+}
+
+/**
+ * The customer id in the login cookie, or null. Doesn't check the database:
+ * use activeCustomer() (lib/server/customer.ts) for anything that matters.
+ */
+export async function customerId(): Promise<string | null> {
+  return (await customerSession())?.id ?? null;
 }

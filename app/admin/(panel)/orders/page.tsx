@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Orders" };
 export default function OrdersPage({ searchParams }: PageProps<"/admin/orders">) {
   return (
     <>
-      <PageHeader title="Orders" description="Every order is Cash on Delivery. Open one to update its status." />
+      <PageHeader title="Orders" description="Cash on Delivery and online (Razorpay) orders. Open one to update its status." />
       <Suspense fallback={<Skeleton rows={8} />}>
         <Orders searchParams={searchParams} />
       </Suspense>
@@ -117,7 +117,7 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin/orders
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone={o.paymentStatus === "Paid" ? "green" : o.paymentStatus === "Refunded" ? "grey" : "amber"}>
-                        COD · {o.paymentStatus}
+                        {o.paymentMethod === "Online" ? "Online" : "COD"} · {o.paymentStatus}
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(o.total)}</td>

@@ -24,8 +24,8 @@ const socialLinks = (s: StoreSettings) =>
     { label: "LinkedIn", url: s.linkedin, icon: LinkedinIcon },
   ].filter((x) => x.url);
 
-// Online payments (Razorpay) come later; for now every order is Cash on Delivery.
-const payments = ["Cash on Delivery"];
+// Online payments go through Razorpay.
+const payments = ["UPI", "Cards", "Net Banking", "Cash on Delivery"];
 
 const heading = "mb-3 font-semibold text-white";
 const link = "inline-flex min-h-9 items-center text-white/85 hover:text-gold";

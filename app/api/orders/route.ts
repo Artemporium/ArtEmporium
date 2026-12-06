@@ -1,14 +1,25 @@
 import { revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { isPincode, normalisePhone, parseCartKey } from "@/lib/cart";
 import { TAGS } from "@/lib/server/catalog";
 import { activeCustomer } from "@/lib/server/customer";
+import { env } from "@/lib/server/env";
+import { notifyNewOrder } from "@/lib/server/notifications";
+import { settleOrDiscard, sweepStalePending } from "@/lib/server/onlineOrders";
+import { createRazorpayOrder } from "@/lib/server/razorpay";
 import { db } from "@/lib/server/supabase";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-// Places a Cash on Delivery order. Prices, stock, the coupon and the delivery
-// charge are all worked out again in the database (place_order in schema.sql).
-// Only a logged-in customer (not blocked) can order.
+// Places an order. Prices, stock, the coupon and the delivery charge are all
+// worked out again in the database (place_order in schema.sql). Only a
+// logged-in customer (not blocked) can order.
+//
+// COD: the order is saved straight away.
+// Online: the order waits in pending_orders (stock held) and a Razorpay order
+// is made for the checkout window. It only becomes a real order once the
+// payment is confirmed (/api/payments/verify or the webhook); if the window is
+// closed it is deleted again (/api/payments/cancel).
 export async function POST(request: Request) {
   const account = await activeCustomer();
   if (!account) {
@@ -21,11 +32,16 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
-  const { items, customer, coupon } = (body ?? {}) as {
+  const { items, customer, coupon, paymentMethod } = (body ?? {}) as {
     items?: unknown;
     customer?: Record<string, unknown>;
     coupon?: unknown;
+    paymentMethod?: unknown;
   };
+  const method = paymentMethod === "Online" ? "Online" : "COD";
+  if (method === "Online" && !env.razorpayEnabled) {
+    return Response.json({ error: "Online payment is not available right now. Please choose Cash on Delivery." }, { status: 400 });
+  }
 
   // { "slug~colour": qty } from the browser cart
   const wanted: { slug: string; color: string | null; qty: number }[] = [];
@@ -73,6 +89,7 @@ export async function POST(request: Request) {
     p_lines: wanted.map((w) => ({ productId: ids.get(w.slug), color: w.color, qty: w.qty })),
     p_coupon: typeof coupon === "string" ? coupon.slice(0, 30) : null,
     p_customer_id: account.id,
+    p_method: method,
   });
 
   if (error) {
@@ -84,6 +101,9 @@ export async function POST(request: Request) {
 
   // Stock changed: the shop should show it on the next request.
   revalidateTag(TAGS.catalog, { expire: 0 });
+  // Give up any online orders that were left unpaid.
+  const origin = new URL(request.url).origin;
+  after(() => sweepStalePending(origin));
 
   // Remember the address for the customer's next checkout.
   await db()
@@ -94,5 +114,34 @@ export async function POST(request: Request) {
     })
     .eq("id", account.id);
 
-  return Response.json({ orderNumber: data.orderNumber, total: data.total });
+  if (method === "COD") {
+    after(() => notifyNewOrder(data.id, origin));
+    return Response.json({ orderNumber: data.orderNumber, total: data.total });
+  }
+
+  // Online: make the Razorpay order the checkout window will pay.
+  try {
+    const rzp = await createRazorpayOrder(data.total, data.orderNumber, { pending_id: data.id });
+    const { error: linkError } = await db()
+      .from("pending_orders")
+      .update({ razorpay_order_id: rzp.id })
+      .eq("id", data.id);
+    if (linkError) throw linkError;
+    return Response.json({
+      online: true,
+      pendingId: data.id,
+      orderNumber: data.orderNumber,
+      total: data.total,
+      keyId: env.razorpayKeyId,
+      razorpayOrderId: rzp.id,
+      amount: rzp.amount,
+    });
+  } catch (err) {
+    console.error("Could not start online payment", err);
+    await settleOrDiscard(data.id).catch((e) => console.error("Could not discard pending order", e));
+    return Response.json(
+      { error: "We couldn't start the online payment. Please try again or choose Cash on Delivery." },
+      { status: 502 },
+    );
+  }
 }

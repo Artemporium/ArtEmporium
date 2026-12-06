@@ -118,6 +118,66 @@ create table if not exists public.orders (
 create index if not exists orders_created_idx on public.orders(created_at desc);
 create index if not exists orders_customer_idx on public.orders(customer_id);
 
+-- Online payment (Razorpay). For databases made before it existed.
+alter table public.orders add column if not exists razorpay_order_id   text;
+alter table public.orders add column if not exists razorpay_payment_id text;
+alter table public.orders drop constraint if exists orders_payment_method_check;
+alter table public.orders add constraint orders_payment_method_check check (payment_method in ('COD', 'Online'));
+create unique index if not exists orders_rzp_payment_idx on public.orders(razorpay_payment_id)
+  where razorpay_payment_id is not null;
+
+-- Shipping (Shiprocket). Filled when the admin sends the order to Shiprocket,
+-- then kept up to date by the courier webhook (/api/webhooks/courier).
+alter table public.orders add column if not exists shiprocket_order_id    text;
+alter table public.orders add column if not exists shiprocket_shipment_id text;
+alter table public.orders add column if not exists awb_code               text;
+alter table public.orders add column if not exists courier_name           text;
+alter table public.orders add column if not exists shipment_status        text;
+alter table public.orders add column if not exists shipment_updated_at    timestamptz;
+create index if not exists orders_shiprocket_idx on public.orders(shiprocket_order_id) where shiprocket_order_id is not null;
+create index if not exists orders_awb_idx on public.orders(awb_code) where awb_code is not null;
+
+-- ---------- customer_signups ----------
+-- A sign-up waits here until the customer types the code emailed to them;
+-- only then is the customers row made. The code is stored as an HMAC, never as is.
+create table if not exists public.customer_signups (
+  email          text primary key,
+  name           text not null,
+  phone          text not null default '',
+  password_hash  text not null,
+  code_hash      text not null,
+  expires_at     timestamptz not null,
+  attempts       int  not null default 0,   -- wrong codes typed
+  sends          int  not null default 1,   -- codes emailed in this window
+  sent_at        timestamptz not null default now(),
+  created_at     timestamptz not null default now()
+);
+
+-- Logins made before this time are signed out (set when the password is reset).
+alter table public.customers add column if not exists password_changed_at timestamptz;
+
+-- ---------- password_resets ----------
+-- "Forgot password": a code emailed to the customer, stored only as an HMAC.
+create table if not exists public.password_resets (
+  email       text primary key,
+  code_hash   text not null,
+  expires_at  timestamptz not null,
+  attempts    int  not null default 0,
+  sends       int  not null default 1,
+  sent_at     timestamptz not null default now(),
+  created_at  timestamptz not null default now()
+);
+
+-- ---------- pending_orders ----------
+-- An online order waits here, with its stock held, until Razorpay confirms the
+-- payment; then confirm_online_order moves it to orders. If the customer
+-- closes the payment window or never pays, discard_online_order deletes it and
+-- gives the stock and coupon use back. No admin or customer list reads this
+-- table, so an unpaid order is never shown anywhere.
+create table if not exists public.pending_orders (like public.orders including all);
+create unique index if not exists pending_orders_rzp_idx on public.pending_orders(razorpay_order_id)
+  where razorpay_order_id is not null;
+
 -- ---------- reviews ----------
 create table if not exists public.reviews (
   id           uuid primary key default gen_random_uuid(),
@@ -197,6 +257,9 @@ alter table public.products    enable row level security;
 alter table public.customers   enable row level security;
 alter table public.coupons     enable row level security;
 alter table public.orders      enable row level security;
+alter table public.pending_orders enable row level security;
+alter table public.customer_signups enable row level security;
+alter table public.password_resets enable row level security;
 alter table public.reviews     enable row level security;
 alter table public.inquiries   enable row level security;
 alter table public.hero_slides enable row level security;
@@ -217,11 +280,13 @@ revoke all on all tables in schema public from anon, authenticated;
 -- Returns { "id", "orderNumber", "total" } or raises an exception whose
 -- message starts with "ORDER:" and is safe to show to the customer.
 -- ============================================================
+drop function if exists public.place_order(jsonb, jsonb, text, uuid);
 create or replace function public.place_order(
   p_customer    jsonb,
   p_lines       jsonb,
   p_coupon      text,
-  p_customer_id uuid
+  p_customer_id uuid,
+  p_method      text default 'COD'   -- 'COD' saves to orders, 'Online' to pending_orders
 ) returns jsonb
 language plpgsql
 security definer
@@ -244,6 +309,9 @@ declare
   v_new_id      uuid;
   v_grand       int;
 begin
+  if p_method not in ('COD', 'Online') then
+    raise exception 'ORDER: Please choose a payment method.';
+  end if;
   if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
     raise exception 'ORDER: Your cart is empty.';
   end if;
@@ -343,18 +411,69 @@ begin
   v_order_no := 'AE-' || to_char(now() at time zone 'Asia/Kolkata', 'YYMMDD') || '-'
               || upper(substr(md5(gen_random_uuid()::text), 1, 5));
 
-  insert into public.orders (
-    order_number, customer_id, customer_name, phone, email, address, city, state,
-    pincode, notes, items, subtotal, discount, coupon_code, delivery_fee, total
-  ) values (
-    v_order_no, p_customer_id,
-    p_customer->>'name', p_customer->>'phone', coalesce(p_customer->>'email', ''),
-    p_customer->>'address', p_customer->>'city', p_customer->>'state',
-    p_customer->>'pincode', coalesce(p_customer->>'notes', ''),
-    v_items, v_subtotal, v_discount, case when v_discount > 0 then v_code end, v_fee, v_grand
-  ) returning id into v_new_id;
+  if p_method = 'Online' then
+    insert into public.pending_orders (
+      order_number, customer_id, customer_name, phone, email, address, city, state,
+      pincode, notes, items, subtotal, discount, coupon_code, delivery_fee, total, payment_method
+    ) values (
+      v_order_no, p_customer_id,
+      p_customer->>'name', p_customer->>'phone', coalesce(p_customer->>'email', ''),
+      p_customer->>'address', p_customer->>'city', p_customer->>'state',
+      p_customer->>'pincode', coalesce(p_customer->>'notes', ''),
+      v_items, v_subtotal, v_discount, case when v_discount > 0 then v_code end, v_fee, v_grand, 'Online'
+    ) returning id into v_new_id;
+  else
+    insert into public.orders (
+      order_number, customer_id, customer_name, phone, email, address, city, state,
+      pincode, notes, items, subtotal, discount, coupon_code, delivery_fee, total
+    ) values (
+      v_order_no, p_customer_id,
+      p_customer->>'name', p_customer->>'phone', coalesce(p_customer->>'email', ''),
+      p_customer->>'address', p_customer->>'city', p_customer->>'state',
+      p_customer->>'pincode', coalesce(p_customer->>'notes', ''),
+      v_items, v_subtotal, v_discount, case when v_discount > 0 then v_code end, v_fee, v_grand
+    ) returning id into v_new_id;
+  end if;
 
   return jsonb_build_object('id', v_new_id, 'orderNumber', v_order_no, 'total', v_grand);
+end $$;
+
+-- ============================================================
+-- restock_items: p_dir = 1 puts the items (and the coupon use) back,
+-- p_dir = -1 takes them out again.
+-- ============================================================
+create or replace function public.restock_items(p_items jsonb, p_coupon text, p_dir int)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  item jsonb;
+begin
+  -- A cancelled order gives its coupon use back; reopening takes it again.
+  if p_coupon is not null then
+    update public.coupons
+      set used_count = greatest(0, used_count - p_dir)
+      where code = p_coupon;
+  end if;
+
+  for item in select * from jsonb_array_elements(p_items) loop
+    if item->>'color' is not null then
+      update public.products p
+        set colors = (
+          select coalesce(jsonb_agg(
+            case when e->>'id' = item->>'color'
+              then jsonb_set(e, '{stock}', to_jsonb(greatest(0, coalesce((e->>'stock')::int, 0) + p_dir * (item->>'qty')::int)))
+              else e end order by i), '[]'::jsonb)
+          from jsonb_array_elements(p.colors) with ordinality as t(e, i))
+        where p.id = (item->>'productId')::uuid;
+    else
+      update public.products
+        set stock = greatest(0, stock + p_dir * (item->>'qty')::int)
+        where id = (item->>'productId')::uuid;
+    end if;
+  end loop;
 end $$;
 
 -- ============================================================
@@ -399,36 +518,79 @@ begin
       end loop;
     end if;
 
-    -- A cancelled order gives its coupon use back; reopening takes it again.
-    if o.coupon_code is not null then
-      update public.coupons
-        set used_count = greatest(0, used_count - dir)
-        where code = o.coupon_code;
-    end if;
-
-    for item in select * from jsonb_array_elements(o.items) loop
-      if item->>'color' is not null then
-        update public.products p
-          set colors = (
-            select coalesce(jsonb_agg(
-              case when e->>'id' = item->>'color'
-                then jsonb_set(e, '{stock}', to_jsonb(greatest(0, coalesce((e->>'stock')::int, 0) + dir * (item->>'qty')::int)))
-                else e end order by i), '[]'::jsonb)
-            from jsonb_array_elements(p.colors) with ordinality as t(e, i))
-          where p.id = (item->>'productId')::uuid;
-      else
-        update public.products
-          set stock = greatest(0, stock + dir * (item->>'qty')::int)
-          where id = (item->>'productId')::uuid;
-      end if;
-    end loop;
+    perform public.restock_items(o.items, o.coupon_code, dir);
   end if;
 
   update public.orders set status = p_status where id = p_order;
 end $$;
 
+-- ============================================================
+-- confirm_online_order: the payment for a pending online order went through,
+-- so it becomes a real (paid) order. Safe to call twice: the second call finds
+-- the order already moved. Returns null if the pending order is gone (it was
+-- discarded), so the caller can refund the payment.
+-- ============================================================
+create or replace function public.confirm_online_order(p_id uuid, p_payment_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  p public.pending_orders%rowtype;
+  o public.orders%rowtype;
+begin
+  select * into p from public.pending_orders where id = p_id for update;
+  if not found then
+    select * into o from public.orders where id = p_id;
+    if found then
+      return jsonb_build_object('id', o.id, 'orderNumber', o.order_number, 'total', o.total,
+                                'paymentId', o.razorpay_payment_id, 'already', true);
+    end if;
+    return null;
+  end if;
+
+  insert into public.orders (
+    id, order_number, customer_id, customer_name, phone, email, address, city, state,
+    pincode, notes, items, subtotal, discount, coupon_code, delivery_fee, total,
+    payment_method, payment_status, status, razorpay_order_id, razorpay_payment_id, created_at
+  ) values (
+    p.id, p.order_number, p.customer_id, p.customer_name, p.phone, p.email, p.address, p.city, p.state,
+    p.pincode, p.notes, p.items, p.subtotal, p.discount, p.coupon_code, p.delivery_fee, p.total,
+    'Online', 'Paid', 'Confirmed', p.razorpay_order_id, p_payment_id, now()
+  );
+  delete from public.pending_orders where id = p_id;
+  return jsonb_build_object('id', p.id, 'orderNumber', p.order_number, 'total', p.total, 'already', false);
+end $$;
+
+-- ============================================================
+-- discard_online_order: the customer closed the payment window or never paid.
+-- Deletes the pending order and gives its stock and coupon use back.
+-- ============================================================
+create or replace function public.discard_online_order(p_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  p public.pending_orders%rowtype;
+begin
+  select * into p from public.pending_orders where id = p_id for update;
+  if not found then return false; end if;
+  perform public.restock_items(p.items, p.coupon_code, 1);
+  delete from public.pending_orders where id = p_id;
+  return true;
+end $$;
+
 -- Only the server (service role) may call these.
-revoke all on function public.place_order(jsonb, jsonb, text, uuid) from public, anon, authenticated;
+revoke all on function public.place_order(jsonb, jsonb, text, uuid, text) from public, anon, authenticated;
 revoke all on function public.set_order_status(uuid, text) from public, anon, authenticated;
-grant execute on function public.place_order(jsonb, jsonb, text, uuid) to service_role;
+revoke all on function public.restock_items(jsonb, text, int) from public, anon, authenticated;
+revoke all on function public.confirm_online_order(uuid, text) from public, anon, authenticated;
+revoke all on function public.discard_online_order(uuid) from public, anon, authenticated;
+grant execute on function public.place_order(jsonb, jsonb, text, uuid, text) to service_role;
 grant execute on function public.set_order_status(uuid, text) to service_role;
+grant execute on function public.restock_items(jsonb, text, int) to service_role;
+grant execute on function public.confirm_online_order(uuid, text) to service_role;
+grant execute on function public.discard_online_order(uuid) to service_role;

@@ -3,14 +3,15 @@
 import { useMemo, useState, useTransition } from "react";
 import { formatINR } from "@/lib/data";
 import type { DeliverySettings, StoreData, StoreSettings } from "@/lib/types";
-import { saveDeliverySettings, saveStoreSettings } from "../../_actions/content";
+import type { NotificationSettings } from "@/lib/server/notifications";
+import { saveDeliverySettings, saveNotificationSettings, saveStoreSettings, sendTestNotification } from "../../_actions/content";
 import LivePreview from "../../_ui/LivePreview";
 import { useRunAction } from "../../_ui/Toast";
-import { btn, Card, CardTitle, Field, inputCls } from "../../_ui/ui";
+import { btn, Card, CardTitle, Field, inputCls, Toggle } from "../../_ui/ui";
 
 type DeliveryDraft = { flatFee: string; freeAbove: string; estimate: string };
 
-export default function SettingsForm({ data }: { data: StoreData }) {
+export default function SettingsForm({ data, notifications }: { data: StoreData; notifications: NotificationSettings }) {
   const run = useRunAction();
   const [pending, start] = useTransition();
   const [s, setS] = useState<StoreSettings>(data.store);
@@ -20,6 +21,8 @@ export default function SettingsForm({ data }: { data: StoreData }) {
     estimate: data.delivery.estimate,
   });
   const [view, setView] = useState<"store" | "delivery">("store");
+  const [n, setN] = useState<NotificationSettings>(notifications);
+  const notifyDirty = JSON.stringify(n) !== JSON.stringify(notifications);
 
   const delivery: DeliverySettings = { flatFee: Number(d.flatFee) || 0, freeAbove: Number(d.freeAbove) || 0, estimate: d.estimate };
   const storeDirty = JSON.stringify(s) !== JSON.stringify(data.store);
@@ -86,7 +89,7 @@ export default function SettingsForm({ data }: { data: StoreData }) {
         </Card>
 
         <Card className="p-4 sm:p-5">
-          <CardTitle hint="One flat charge on every order, free above an amount you choose. Payment is Cash on Delivery.">
+          <CardTitle hint="One flat charge on every order, free above an amount you choose.">
             Delivery charges
           </CardTitle>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -139,6 +142,47 @@ export default function SettingsForm({ data }: { data: StoreData }) {
           >
             Save Delivery Charges
           </button>
+        </Card>
+
+        <Card className="p-4 sm:p-5">
+          <CardTitle hint="An email is sent here for every new order: Cash on Delivery straight away, online orders once paid.">
+            Order emails
+          </CardTitle>
+          <Toggle
+            checked={n.orderEmailsOn}
+            onChange={(v) => setN({ ...n, orderEmailsOn: v })}
+            label="Email me about new orders"
+            description="Sent through Brevo."
+          />
+          <Field label="Send order emails to" htmlFor="nt-email" className="mt-3" hint="Not shown on the website.">
+            <input
+              id="nt-email"
+              type="email"
+              autoComplete="email"
+              value={n.orderEmail}
+              disabled={!n.orderEmailsOn}
+              onChange={(e) => setN({ ...n, orderEmail: e.target.value })}
+              className={inputCls}
+            />
+          </Field>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={pending || !notifyDirty}
+              onClick={() => start(async () => void (await run(() => saveNotificationSettings(n), "Order email settings saved")))}
+              className={btn.primary}
+            >
+              Save Order Emails
+            </button>
+            <button
+              type="button"
+              disabled={pending || !n.orderEmail}
+              onClick={() => start(async () => void (await run(() => sendTestNotification(n.orderEmail), `Test email sent to ${n.orderEmail}`)))}
+              className={btn.secondary}
+            >
+              Send Test Email
+            </button>
+          </div>
         </Card>
       </div>
 

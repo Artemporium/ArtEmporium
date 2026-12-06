@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { adminOrder, adminSettings } from "@/lib/server/admin";
+import { env } from "@/lib/server/env";
 import { Skeleton } from "../../../_ui/ui";
 import OrderDetail from "./OrderDetail";
 
@@ -26,5 +27,5 @@ async function Order({ params }: { params: PageProps<"/admin/orders/[id]">["para
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [order, settings] = await Promise.all([adminOrder(id), adminSettings()]);
   if (!order) notFound();
-  return <OrderDetail order={order} store={settings.store} />;
+  return <OrderDetail order={order} store={settings.store} shippingEnabled={env.shiprocketEnabled} />;
 }

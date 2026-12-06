@@ -4,10 +4,11 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatINR, telHref, whatsappLink } from "@/lib/data";
-import { ORDER_STATUSES, type Order, type OrderStatus, type StoreSettings } from "@/lib/types";
+import { ORDER_STATUSES, PAYMENT_METHOD_LABEL, type Order, type OrderStatus, type StoreSettings } from "@/lib/types";
 import { deleteOrder, saveOrderNote, setOrderStatus, setPaymentStatus } from "../../../_actions/sales";
 import { useRunAction } from "../../../_ui/Toast";
 import { Badge, btn, Card, formatDate, inputCls, orderStatusTone, selectCls } from "../../../_ui/ui";
+import ShippingPanel from "./ShippingPanel";
 
 const FLOW: OrderStatus[] = ["Confirmed", "Processing", "Shipped", "Delivered"];
 const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
@@ -16,7 +17,15 @@ const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
   Shipped: "Mark as Delivered",
 };
 
-export default function OrderDetail({ order, store }: { order: Order; store: StoreSettings }) {
+export default function OrderDetail({
+  order,
+  store,
+  shippingEnabled,
+}: {
+  order: Order;
+  store: StoreSettings;
+  shippingEnabled: boolean;
+}) {
   const run = useRunAction();
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -36,7 +45,7 @@ export default function OrderDetail({ order, store }: { order: Order; store: Sto
     });
   };
 
-  const waMessage = `Hello ${order.customerName}, this is Art Emporium about your order ${order.orderNumber}. Status: ${order.status}. Total ${formatINR(order.total)} (Cash on Delivery). Thank you!`;
+  const waMessage = `Hello ${order.customerName}, this is Art Emporium about your order ${order.orderNumber}. Status: ${order.status}. Total ${formatINR(order.total)} (${PAYMENT_METHOD_LABEL[order.paymentMethod]}). Thank you!`;
 
   return (
     <>
@@ -50,7 +59,9 @@ export default function OrderDetail({ order, store }: { order: Order; store: Sto
           </div>
           <div className="flex flex-wrap gap-2">
             <Badge tone={orderStatusTone[order.status]}>{order.status}</Badge>
-            <Badge tone={order.paymentStatus === "Paid" ? "green" : "amber"}>COD · {order.paymentStatus}</Badge>
+            <Badge tone={order.paymentStatus === "Paid" ? "green" : "amber"}>
+              {order.paymentMethod === "Online" ? "Online" : "COD"} · {order.paymentStatus}
+            </Badge>
           </div>
         </div>
 
@@ -149,7 +160,7 @@ export default function OrderDetail({ order, store }: { order: Order; store: Sto
                   <dd className="tabular-nums">{order.deliveryFee ? formatINR(order.deliveryFee) : "Free"}</dd>
                 </div>
                 <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
-                  <dt>Total (Cash on Delivery)</dt>
+                  <dt>Total ({PAYMENT_METHOD_LABEL[order.paymentMethod]})</dt>
                   <dd className="tabular-nums">{formatINR(order.total)}</dd>
                 </div>
               </dl>
@@ -185,12 +196,35 @@ export default function OrderDetail({ order, store }: { order: Order; store: Sto
               </div>
             </Card>
 
+            <ShippingPanel order={order} enabled={shippingEnabled} />
+
             {/* Payment */}
             <Card className="p-4 sm:p-5">
               <h2 className="font-semibold">Payment</h2>
-              <p className="mt-1 text-sm text-muted">Cash on Delivery · {formatINR(order.total)}</p>
+              <p className="mt-1 text-sm text-muted">
+                {PAYMENT_METHOD_LABEL[order.paymentMethod]} · {formatINR(order.total)}
+              </p>
+              {order.razorpayPaymentId && (
+                <p className="mt-1 break-all text-sm">
+                  Razorpay ID: <span className="font-mono">{order.razorpayPaymentId}</span>
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
-                {order.paymentStatus !== "Paid" ? (
+                {order.paymentMethod === "Online" ? (
+                  order.paymentStatus === "Paid" && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        if (!confirm("Mark as refunded? Do the refund itself in the Razorpay dashboard.")) return;
+                        start(async () => void (await run(() => setPaymentStatus(order.id, "Refunded"), "Marked as refunded")));
+                      }}
+                      className={btn.secondary}
+                    >
+                      Mark as refunded
+                    </button>
+                  )
+                ) : order.paymentStatus !== "Paid" ? (
                   <button
                     type="button"
                     disabled={pending}
@@ -360,7 +394,9 @@ function Invoice({ order, store }: { order: Order; store: StoreSettings }) {
           <span>Total</span>
           <span>{formatINR(order.total)}</span>
         </p>
-        <p className="pt-1">Payment: Cash on Delivery ({order.paymentStatus})</p>
+        <p className="pt-1">
+          Payment: {PAYMENT_METHOD_LABEL[order.paymentMethod]} ({order.paymentStatus})
+        </p>
       </div>
       <p className="mt-10 text-center text-sm">Thank you for shopping with Art Emporium.</p>
     </div>

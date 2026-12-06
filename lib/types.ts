@@ -101,6 +101,24 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_STATUSES = ["Pending", "Paid", "Refunded"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+export type PaymentMethod = "COD" | "Online";
+
+/** The order's Shiprocket booking, once the admin has sent it. */
+export type Shipment = {
+  shiprocketOrderId: string;
+  shipmentId: string | null;
+  awb: string | null;
+  courier: string | null;
+  /** Shiprocket's own wording, e.g. "IN TRANSIT", "DELIVERED". */
+  status: string | null;
+  trackingUrl: string | null;
+  updatedAt: string | null;
+};
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  COD: "Cash on Delivery",
+  Online: "Paid Online",
+};
+
 export type OrderItem = {
   productId: string;
   slug: string;
@@ -131,8 +149,11 @@ export type Order = {
   couponCode: string | null;
   deliveryFee: number;
   total: number;
-  paymentMethod: "COD";
+  paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  /** Razorpay payment id (pay_...) for online orders. */
+  razorpayPaymentId: string | null;
+  shipment: Shipment | null;
   status: OrderStatus;
   adminNote: string;
   createdAt: string;

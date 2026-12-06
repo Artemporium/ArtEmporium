@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isEmail, normalisePhone } from "@/lib/cart";
 import { TAGS } from "@/lib/server/catalog";
 import { env } from "@/lib/server/env";
+import { sendTestOrderEmail, type NotificationSettings } from "@/lib/server/notifications";
 import { endAdminSession, requireAdmin, sameText, startAdminSession } from "@/lib/server/session";
 import { db, must } from "@/lib/server/supabase";
 import type { DeliverySettings, StoreSettings } from "@/lib/types";
@@ -139,6 +140,33 @@ export async function saveDeliverySettings(input: DeliverySettings): Promise<Act
     const value: DeliverySettings = { flatFee, freeAbove, estimate: text(input.estimate, 150) };
     must(await db().from("settings").upsert({ key: "delivery", value }));
     updateTag(TAGS.settings);
+    return { ok: true };
+  });
+}
+
+export async function saveNotificationSettings(input: NotificationSettings): Promise<ActionResult> {
+  return attempt(async () => {
+    await requireAdmin();
+    const orderEmail = text(input?.orderEmail, 120).toLowerCase();
+    if (!isEmail(orderEmail)) return fail("Enter a valid email address for order emails.");
+    const value: NotificationSettings = { orderEmail, orderEmailsOn: input?.orderEmailsOn !== false };
+    must(await db().from("settings").upsert({ key: "notifications", value }));
+    refresh();
+    return { ok: true };
+  });
+}
+
+export async function sendTestNotification(to: string): Promise<ActionResult> {
+  return attempt(async () => {
+    await requireAdmin();
+    const email = text(to, 120).toLowerCase();
+    if (!isEmail(email)) return fail("Enter a valid email address first.");
+    try {
+      await sendTestOrderEmail(email);
+    } catch (e) {
+      console.error("Test email failed", e);
+      return fail("The email could not be sent. Check the Brevo settings in .env.");
+    }
     return { ok: true };
   });
 }

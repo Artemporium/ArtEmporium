@@ -37,14 +37,57 @@ function validate(f: Fields) {
 }
 
 type Coupon = { code: string; discount: number; description: string };
-type Placed = { orderNumber: string; total: number; phone: string; account: boolean };
+type Placed = { orderNumber: string; total: number; phone: string; account: boolean; paid: boolean };
+type Method = "Online" | "COD";
+
+// What /api/orders sends back for an online order.
+type OnlineStart = {
+  pendingId: string;
+  orderNumber: string;
+  total: number;
+  keyId: string;
+  razorpayOrderId: string;
+  amount: number;
+};
+type RzpSuccess = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
+type RzpInstance = { open: () => void };
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RzpInstance;
+  }
+}
+
+// Razorpay's checkout window, loaded only when someone pays online.
+let rzpScript: Promise<void> | null = null;
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve();
+  rzpScript ??= new Promise<void>((resolve, reject) => {
+    const tag = document.createElement("script");
+    tag.src = "https://checkout.razorpay.com/v1/checkout.js";
+    tag.async = true;
+    tag.onload = () => resolve();
+    tag.onerror = () => {
+      rzpScript = null;
+      tag.remove();
+      reject(new Error("Could not load the payment window. Check your connection and try again."));
+    };
+    document.body.appendChild(tag);
+  });
+  return rzpScript;
+}
+
+const postJSON = async (url: string, body: unknown) => {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return { res, data: await res.json().catch(() => ({})) };
+};
 
 export default function CheckoutView() {
   const { items, ready, clear } = useCart();
   const { getProduct, delivery, store } = useStore();
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
-  const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "paying" | "error">("idle");
+  const [method, setMethod] = useState<Method>("Online");
   const [serverError, setServerError] = useState("");
   const [placed, setPlaced] = useState<Placed | null>(null);
   // null while checking; only logged-in customers can order.
@@ -155,29 +198,78 @@ export default function CheckoutView() {
     }
     setStatus("sending");
     setServerError("");
+    const phone = normalisePhone(fields.phone) ?? fields.phone;
+    const fail = (message?: string) => {
+      setServerError(message ?? "");
+      setStatus("error");
+    };
+    const done = (orderNumber: string, total: number, paid: boolean) => {
+      setPlaced({ orderNumber, total, phone, account: true, paid });
+      clear();
+      window.scrollTo({ top: 0 });
+    };
+
     try {
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, customer: fields, coupon: coupon?.code ?? null }),
+      const { res, data } = await postJSON("/api/orders", {
+        items,
+        customer: fields,
+        coupon: coupon?.code ?? null,
+        paymentMethod: method,
       });
-      const data = await res.json();
       if (!res.ok) {
         // Logged out in another tab, or the account was blocked.
         if (res.status === 401) setLoggedIn(false);
-        setServerError(data.error ?? "");
-        throw new Error(data.error);
+        return fail(data.error);
       }
-      setPlaced({
-        orderNumber: data.orderNumber,
-        total: data.total,
-        phone: normalisePhone(fields.phone) ?? fields.phone,
-        account: true,
+      if (!data.online) return done(data.orderNumber, data.total, false);
+
+      // Online: the order only counts once Razorpay confirms the payment.
+      const start = data as OnlineStart;
+      try {
+        await loadRazorpay();
+      } catch (err) {
+        await postJSON("/api/payments/cancel", { pendingId: start.pendingId }).catch(() => {});
+        return fail(err instanceof Error ? err.message : undefined);
+      }
+      setStatus("paying");
+      const rzp = new window.Razorpay!({
+        key: start.keyId,
+        order_id: start.razorpayOrderId,
+        amount: start.amount,
+        currency: "INR",
+        name: "Art Emporium",
+        description: `Order ${start.orderNumber}`,
+        prefill: { name: fields.name, email: fields.email, contact: phone },
+        notes: { pending_id: start.pendingId },
+        theme: { color: "#1f3d2b" },
+        timeout: 900, // seconds; the window closes itself after 15 minutes
+        retry: { enabled: true },
+        handler: async (r: RzpSuccess) => {
+          setStatus("sending");
+          try {
+            const { res: vr, data: vd } = await postJSON("/api/payments/verify", { pendingId: start.pendingId, ...r });
+            if (vr.status === 200) return done(vd.orderNumber, vd.total, true);
+            fail(vd.error);
+          } catch {
+            fail("Your payment went through but we couldn't confirm it here. It will appear in My Orders shortly.");
+          }
+        },
+        modal: {
+          confirm_close: true,
+          ondismiss: async () => {
+            // Closed without paying: the order is dropped and nothing is saved.
+            setStatus("sending");
+            const { data: cd } = await postJSON("/api/payments/cancel", { pendingId: start.pendingId }).catch(() => ({
+              data: {} as Record<string, unknown>,
+            }));
+            if (cd.paid) return done(String(cd.orderNumber), Number(cd.total), true);
+            fail("Payment was not completed, so your order was not placed. You can try again.");
+          },
+        },
       });
-      clear();
-      window.scrollTo({ top: 0 });
+      rzp.open();
     } catch {
-      setStatus("error");
+      fail();
     }
   };
 
@@ -189,12 +281,20 @@ export default function CheckoutView() {
             <CheckIcon className="size-8" strokeWidth={2.2} />
           </span>
           <h1 className="mt-5 font-serif text-h2 font-semibold">Thank you for your order!</h1>
-          <p className="mx-auto mt-3 text-muted">
-            Your order <strong className="text-ink">{placed.orderNumber}</strong> of{" "}
-            <strong className="text-ink">{formatINR(placed.total)}</strong> has been received. Please keep the
-            amount ready to pay in cash on delivery. We will call you on{" "}
-            <strong className="text-ink">{placed.phone}</strong> to confirm it.
-          </p>
+          {placed.paid ? (
+            <p className="mx-auto mt-3 text-muted">
+              Your payment of <strong className="text-ink">{formatINR(placed.total)}</strong> was successful and your
+              order <strong className="text-ink">{placed.orderNumber}</strong> is confirmed. We will keep you posted on{" "}
+              <strong className="text-ink">{placed.phone}</strong>.
+            </p>
+          ) : (
+            <p className="mx-auto mt-3 text-muted">
+              Your order <strong className="text-ink">{placed.orderNumber}</strong> of{" "}
+              <strong className="text-ink">{formatINR(placed.total)}</strong> has been received. Please keep the
+              amount ready to pay in cash on delivery. We will call you on{" "}
+              <strong className="text-ink">{placed.phone}</strong> to confirm it.
+            </p>
+          )}
           <div className="mt-7 flex flex-wrap justify-center gap-3">
             {placed.account && (
               <Link
@@ -317,13 +417,32 @@ export default function CheckoutView() {
 
             <fieldset className="mt-6">
               <legend className="font-serif text-xl font-semibold">Payment</legend>
-              <label className="mt-3 flex min-h-14 items-center gap-3 rounded-lg border-2 border-forest bg-cream px-4">
-                <input type="radio" name="payment" value="COD" checked readOnly className="size-5 accent-forest" />
-                <span>
-                  <span className="block font-semibold">Cash on Delivery</span>
-                  <span className="block text-sm text-muted">Pay in cash when your order arrives.</span>
-                </span>
-              </label>
+              {(
+                [
+                  { value: "Online", title: "Pay Online", note: "UPI, cards, net banking or wallets, secured by Razorpay." },
+                  { value: "COD", title: "Cash on Delivery", note: "Pay in cash when your order arrives." },
+                ] as const
+              ).map((m) => (
+                <label
+                  key={m.value}
+                  className={`mt-3 flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border-2 px-4 py-3 ${
+                    method === m.value ? "border-forest bg-cream" : "border-line bg-white"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value={m.value}
+                    checked={method === m.value}
+                    onChange={() => setMethod(m.value)}
+                    className="size-5 shrink-0 accent-forest"
+                  />
+                  <span>
+                    <span className="block font-semibold">{m.title}</span>
+                    <span className="block text-sm text-muted">{m.note}</span>
+                  </span>
+                </label>
+              ))}
             </fieldset>
 
             {status === "error" && (
@@ -347,13 +466,21 @@ export default function CheckoutView() {
 
             <button
               type="submit"
-              disabled={status === "sending" || stockProblem}
+              disabled={status === "sending" || status === "paying" || stockProblem}
               className="mt-6 flex min-h-12 w-full items-center justify-center rounded-md bg-forest px-6 text-base font-semibold text-white hover:bg-forest-dark disabled:opacity-60"
             >
-              {status === "sending" ? "Placing order…" : `Place Order · ${formatINR(totals.total)}`}
+              {status === "sending"
+                ? "Please wait…"
+                : status === "paying"
+                  ? "Complete the payment…"
+                  : method === "Online"
+                    ? `Pay ${formatINR(totals.total)}`
+                    : `Place Order · ${formatINR(totals.total)}`}
             </button>
             <p className="mt-3 text-center text-xs text-muted">
-              We&apos;ll call you to confirm your order before dispatch.
+              {method === "Online"
+                ? "Your order is placed only after the payment succeeds."
+                : "We'll call you to confirm your order before dispatch."}
             </p>
           </form>
 

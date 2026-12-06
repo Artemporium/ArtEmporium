@@ -1,10 +1,10 @@
 import { toOrder } from "@/lib/server/mappers";
-import { customerId } from "@/lib/server/session";
+import { activeCustomer } from "@/lib/server/customer";
 import { db } from "@/lib/server/supabase";
 
 // The logged-in customer's orders, newest first.
 export async function GET() {
-  const id = await customerId();
+  const id = (await activeCustomer())?.id;
   if (!id) return Response.json({ error: "Please log in." }, { status: 401 });
   const { data, error } = await db()
     .from("orders")

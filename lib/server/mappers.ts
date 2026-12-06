@@ -87,8 +87,20 @@ export const toOrder = (r: any): Order => ({
   couponCode: r.coupon_code ?? null,
   deliveryFee: r.delivery_fee ?? 0,
   total: r.total,
-  paymentMethod: "COD",
+  paymentMethod: r.payment_method === "Online" ? "Online" : "COD",
   paymentStatus: r.payment_status,
+  razorpayPaymentId: r.razorpay_payment_id ?? null,
+  shipment: r.shiprocket_order_id
+    ? {
+        shiprocketOrderId: r.shiprocket_order_id,
+        shipmentId: r.shiprocket_shipment_id ?? null,
+        awb: r.awb_code ?? null,
+        courier: r.courier_name ?? null,
+        status: r.shipment_status ?? null,
+        trackingUrl: r.awb_code ? `https://shiprocket.co/tracking/${encodeURIComponent(r.awb_code)}` : null,
+        updatedAt: r.shipment_updated_at ?? null,
+      }
+    : null,
   status: r.status,
   adminNote: r.admin_note ?? "",
   createdAt: r.created_at,

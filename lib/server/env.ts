@@ -42,4 +42,52 @@ export const env = {
   get adminPassword() {
     return required("ADMIN_PASSWORD", read("ADMIN_PASSWORD"));
   },
+  /** Online payment is offered only when both Razorpay keys are set. */
+  get razorpayEnabled() {
+    return Boolean(read("RAZORPAY_KEY_ID") && read("RAZORPAY_KEY_SECRET"));
+  },
+  get razorpayKeyId() {
+    return required("RAZORPAY_KEY_ID", read("RAZORPAY_KEY_ID"));
+  },
+  get razorpayKeySecret() {
+    return required("RAZORPAY_KEY_SECRET", read("RAZORPAY_KEY_SECRET"));
+  },
+  /** Shipping via Shiprocket is offered only when its API user and pickup address are set. */
+  get shiprocketEnabled() {
+    return Boolean(read("SHIPROCKET_EMAIL") && read("SHIPROCKET_PASSWORD") && read("SHIPROCKET_PICKUP_LOCATION"));
+  },
+  /** The API user from Shiprocket > Settings > API (not the main login). */
+  get shiprocketEmail() {
+    return required("SHIPROCKET_EMAIL", read("SHIPROCKET_EMAIL"));
+  },
+  get shiprocketPassword() {
+    return required("SHIPROCKET_PASSWORD", read("SHIPROCKET_PASSWORD"));
+  },
+  /** The pickup address nickname in Shiprocket > Settings > Pickup Addresses. */
+  get shiprocketPickupLocation() {
+    return required("SHIPROCKET_PICKUP_LOCATION", read("SHIPROCKET_PICKUP_LOCATION"));
+  },
+  /** Optional: the Shiprocket channel orders are filed under. */
+  get shiprocketChannelId() {
+    const n = Number(read("SHIPROCKET_CHANNEL_ID"));
+    return Number.isInteger(n) && n > 0 ? n : null;
+  },
+  /** The "Secret Key" set on the Shiprocket webhook; it comes back in the x-api-key header. */
+  get shiprocketWebhookSecret() {
+    return required("SHIPROCKET_WEBHOOK_SECRET", read("SHIPROCKET_WEBHOOK_SECRET"));
+  },
+  get brevoApiKey() {
+    return required("BREVO_API_KEY", read("BREVO_API_KEY"));
+  },
+  /** A sender verified in Brevo > Senders, Domains & Dedicated IPs. */
+  get brevoSender() {
+    return {
+      email: required("BREVO_SENDER_EMAIL", read("BREVO_SENDER_EMAIL")),
+      name: read("BREVO_SENDER_NAME") || "Art Emporium",
+    };
+  },
+  /** The secret typed in Razorpay Dashboard > Webhooks; signs every webhook call. */
+  get razorpayWebhookSecret() {
+    return required("RAZORPAY_WEBHOOK_SECRET", read("RAZORPAY_WEBHOOK_SECRET"));
+  },
 };
